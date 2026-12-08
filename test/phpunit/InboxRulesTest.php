@@ -110,6 +110,12 @@ class InboxRulesTest extends InboxImapTestCase
 		$this->assertStringNotContainsString('INBOX.Trash', $script, 'a rule off writes nothing');
 		$this->assertStringContainsString('currentdate :value "ge" "date" "2026-11-10"', $script);
 		$this->assertStringContainsString('absent \\"vraiment\\" $ {x}.', $script, 'quotes escaped, no variable of the user');
+		// fileinto takes the UTF-8 name, the index holds the IMAP path in modified UTF-7
+		$utf7 = array(array('name' => 'u', 'on' => 1, 'all' => 1, 'conds' => array(array('f' => 'from', 'op' => 'is', 'v' => 'notifications@github.com')),
+			'acts' => array(array('a' => 'move', 'v' => 'INBOX.Dolistore &- Dolibarr.GITHUB'), array('a' => 'move', 'v' => 'INBOX.&AMk-t&AOk-')), 'stop' => 0));
+		$script = InboxRules::script($utf7, InboxRules::defaultAway(), array('INBOX.Dolistore &- Dolibarr.GITHUB' => 1), 'Trash', $ext, '', array());
+		$this->assertStringContainsString('fileinto "INBOX.Dolistore & Dolibarr.GITHUB";', $script, 'known folder: its UTF-8 name, no :create');
+		$this->assertStringContainsString('fileinto :create "INBOX.Été";', $script);
 		$this->assertStringContainsString('include :personal "ancien";', $script);
 		$this->assertLessThan(strpos($script, '# rule:'), strpos($script, 'vacation'), 'out of office first');
 

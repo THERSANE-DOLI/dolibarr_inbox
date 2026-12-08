@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a rule that puts mails in a folder whose name holds « & » or an accent works again when they arrive :   1.174.2
+  - the server got the IMAP name (« Dolistore &- Dolibarr »), not the real one: the mail stayed in the inbox.
+  - save the rules once to write them again; the list of folders of a rule shows « & » and accents.
+
 - FIX: a mail whose boundary is followed by another parameter (GitHub notifications) is split again :   1.174.1
   - « boundary=X; charset=UTF-8 » showed the text part then the raw HTML part on Dolibarr without the core fix #40907.
   - the mails already received are shown right at once, nothing is stored.

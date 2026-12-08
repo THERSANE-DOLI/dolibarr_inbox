@@ -108,6 +108,22 @@ class InboxRules
 	}
 
 	/**
+	 * Name of a folder for Sieve: fileinto takes the UTF-8 name (RFC 5228 2.7.2), the index holds the IMAP path in
+	 * modified UTF-7 (« Dolistore &- Dolibarr »): written as is, the server looked for another folder, the mail stayed
+	 * in the inbox
+	 *
+	 * @param string $path IMAP path (modified UTF-7)
+	 * @return string Quoted string of Sieve
+	 */
+	protected static function qFolder($path)
+	{
+		$path = (string) $path;
+		$utf8 = strpos($path, '&') === false ? $path : @mb_convert_encoding($path, 'UTF-8', 'UTF7-IMAP');
+
+		return self::q(is_string($utf8) && $utf8 !== '' ? $utf8 : $path);
+	}
+
+	/**
 	 * @param string $s Text of a :matches pattern (its * and ? are not wildcards)
 	 * @return string
 	 */
@@ -195,7 +211,7 @@ class InboxRules
 				$into .= ' :flags "$Junk"';
 			}
 			$body .= self::BLOCKED_MARK.' '.preg_replace('/[^0-9a-f]/', '', (string) ($blocked['hash'] ?? ''))."\r\n"
-				.'if '.(count($tests) === 1 ? $tests[0] : 'anyof('.implode(', ', $tests).')')." {\r\n\t".$into.' '.self::q((string) $blocked['junk']).";\r\n\tstop;\r\n}\r\n";
+				.'if '.(count($tests) === 1 ? $tests[0] : 'anyof('.implode(', ', $tests).')')." {\r\n\t".$into.' '.self::qFolder((string) $blocked['junk']).";\r\n\tstop;\r\n}\r\n";
 		}
 		// Out of office first: it answers even to the mails the rules put away
 		if (!empty($away['on']) && $has('vacation')) {
@@ -258,7 +274,7 @@ class InboxRules
 					if ($flags) {
 						$opts .= ' :flags '.self::ql($flags);
 					}
-					$lines[] = 'fileinto'.$opts.' '.self::q($path).';';
+					$lines[] = 'fileinto'.$opts.' '.self::qFolder($path).';';
 					$filed = $filed || $a['a'] !== 'copy';
 				} elseif ($a['a'] === 'redirect') {
 					if ($has('copy')) {
@@ -440,7 +456,8 @@ class InboxRules
 		$rows = $this->db->getRows("SELECT path, name, role FROM ".$this->db->prefix()."inbox_folder WHERE fk_account = ".((int) $account->id)." AND status = 1 AND selectable = 1 ORDER BY path LIMIT 5000");
 
 		return array_map(function ($r) {
-			return array('path' => (string) $r->path, 'name' => (string) $r->name, 'role' => (string) $r->role);
+			return array('path' => (string) $r->path, 'name' => (string) $r->name, 'role' => (string) $r->role,
+				'label' => (string) @mb_convert_encoding((string) $r->path, 'UTF-8', 'UTF7-IMAP'));
 		}, is_array($rows) ? $rows : array());
 	}
 

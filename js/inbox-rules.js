@@ -40,7 +40,8 @@
 		if (f && f.role === 'inbox') {
 			return t('InboxFolderRoleInbox');
 		}
-		return String(path).replace(/^INBOX[./]/i, '').replace(/[./]/g, ' / ');
+		// The label is the path decoded from modified UTF-7 (« Dolistore & Dolibarr », not « Dolistore &- Dolibarr »)
+		return String(f && f.label ? f.label : path).replace(/^INBOX[./]/i, '').replace(/[./]/g, ' / ');
 	}
 
 	function ruleSummary(r, st) {
