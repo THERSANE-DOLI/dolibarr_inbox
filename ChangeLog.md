@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a mail whose boundary is followed by another parameter (GitHub notifications) is split again :   1.174.1
+  - « boundary=X; charset=UTF-8 » showed the text part then the raw HTML part on Dolibarr without the core fix #40907.
+  - the mails already received are shown right at once, nothing is stored.
+
 - NEW: the entry Inbox of the top menu opens Inbox apart, or brings forward the one already open :   1.174.0
   - My account > Display: the installed application (Chrome hands it the link with « Open supported links »), else a
     window without tabs nor bookmarks (default), always that window, or a tab; the state of this browser shown.

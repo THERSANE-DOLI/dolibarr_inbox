@@ -60,8 +60,8 @@ class InboxMimeParser
 		// Webklex reads CRLF line ends (IMAP); .eml files often have LF only
 		$raw = str_replace("\n", "\r\n", str_replace("\r\n", "\n", (string) $raw));
 		$split = explode("\r\n\r\n", $raw, 2);
-		$rawHeader = $split[0] ?? '';
-		$rawBody = $split[1] ?? '';
+		$rawHeader = self::boundaryLast($split[0] ?? '');
+		$rawBody = self::boundaryLast($split[1] ?? '');
 
 		$header = new \Webklex\PHPIMAP\Header($rawHeader);
 		$message = new InboxMessage();
@@ -164,6 +164,32 @@ class InboxMimeParser
 		self::markInline($message);
 
 		return $message;
+	}
+
+	/**
+	 * Boundary of a Content-Type moved to the end of the header, on a line of its own
+	 *
+	 * Webklex before Dolibarr fix #40907 (23.0_ts, 22 and older) reads the boundary with /boundary=(.*)/, up to the end
+	 * of the line: « boundary=X; charset=UTF-8 » (GitHub notifications since 2026-12) gave the boundary
+	 * « X charset=UTF-8 », nothing was split and the mail showed its text part followed by the raw HTML part.
+	 * Only a boundary followed by another parameter is moved; harmless with the fixed library.
+	 *
+	 * @param string $raw Headers, or a body with the headers of its parts (CRLF line ends)
+	 * @return string
+	 */
+	public static function boundaryLast($raw)
+	{
+		if (stripos($raw, 'boundary') === false) {
+			return $raw;
+		}
+		$out = preg_replace_callback('/^Content-Type:[^\r\n]*(?:\r\n[ \t][^\r\n]*)*/mi', function ($m) {
+			if (!preg_match('/;\s*boundary\s*=\s*("[^"]*"|[^;\s"]+)\s*(?=;)/i', $m[0], $b)) {
+				return $m[0];
+			}
+			return rtrim(str_replace($b[0], '', $m[0]), " \t;")."\r\n boundary=".$b[1];
+		}, $raw);
+
+		return $out === null ? $raw : $out;
 	}
 
 	/**

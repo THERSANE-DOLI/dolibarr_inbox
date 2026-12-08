@@ -406,6 +406,27 @@ class InboxReadingTest extends InboxTestCase
 		$this->assertSame('First; second part', InboxMimeParser::parse($head."Subject: First;\r\n second part".$body)->subject, 'folded');
 	}
 
+	/**
+	 * A boundary followed by another parameter on its line is split with every version of the library
+	 *
+	 * @return void
+	 */
+	public function testBoundaryFollowedByParameter()
+	{
+		$this->assertSame(
+			"Content-Type: multipart/alternative; charset=UTF-8\r\n boundary=part_1",
+			InboxMimeParser::boundaryLast('Content-Type: multipart/alternative; boundary=part_1; charset=UTF-8')
+		);
+		$this->assertSame("Content-Type: multipart/mixed;\r\n boundary=\"x\"", InboxMimeParser::boundaryLast("Content-Type: multipart/mixed;\r\n boundary=\"x\""), 'last already');
+		$raw = "Message-ID: <reading-boundary@inbox-test.invalid>\r\nFrom: a@inbox-test.invalid\r\nTo: ".self::BOX."\r\nSubject: b\r\n"
+			."Content-Type: multipart/alternative; boundary=part_1; charset=UTF-8\r\n\r\n"
+			."--part_1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPushed\r\n"
+			."--part_1\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Pushed</p>\r\n--part_1--\r\n";
+		$message = InboxMimeParser::parse($raw);
+		$this->assertSame('Pushed', trim($message->bodyText));
+		$this->assertSame('<p>Pushed</p>', trim($message->bodyHtml));
+	}
+
 	public function testEmojiIndexed()
 	{
 		$fake = new stdClass();
