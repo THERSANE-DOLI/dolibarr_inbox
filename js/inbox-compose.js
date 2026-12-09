@@ -1810,28 +1810,32 @@
 		const defLang = uiLang.slice(0, 2) === 'fr' ? 'en_US' : 'fr_FR';
 		const mode = (id, key) => '<label class="ibx-seg__opt"><input type="radio" name="' + w.id + '-aimode" value="' + id + '"' + (box.dataset.mode === id ? ' checked' : '') + '><span>' + th(key) + '</span></label>';
 		box.innerHTML = '<div class="ibx-ai__head">' + ic('magic', 'ibx-ai__icon')
-			+ '<div class="ibx-seg" role="radiogroup" aria-label="' + th('InboxAi') + '">' + mode('write', 'InboxAiWrite') + mode('rephrase', 'InboxAiRephrase') + mode('translate', 'InboxAiTranslate') + '</div>'
+			+ '<div class="ibx-seg" role="radiogroup" aria-label="' + th('InboxAi') + '">' + mode('write', 'InboxAiWrite') + mode('correct', 'InboxAiCorrect') + mode('rephrase', 'InboxAiRephrase') + mode('translate', 'InboxAiTranslate') + '</div>'
 			+ '<span class="ibx-ai__spacer"></span><button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-btn--ghost ibx-js-aiclose" title="' + th('InboxAiClose') + '" aria-label="' + th('InboxAiClose') + '">' + ic('close') + '</button></div>'
 			+ '<div class="ibx-ai__pane" data-pane="write"><label class="ibx-sr-only" for="' + w.id + '-aiprompt">' + th('InboxAiPrompt') + '</label>'
 			+ '<textarea class="ibx-field ibx-ai__prompt ibx-js-aiprompt" id="' + w.id + '-aiprompt" rows="2" maxlength="2000" placeholder="' + th('InboxAiPromptPlaceholder') + '"></textarea>'
 			+ '<div class="ibx-ai__row">' + (withMail ? '<label class="ibx-check"><input type="checkbox" class="ibx-js-aimail" checked> ' + th('InboxAiWithMail') + '</label>' : '')
 			+ '<span class="ibx-ai__spacer"></span><button type="button" class="ibx-btn ibx-btn--primary ibx-btn--sm ibx-js-airun" data-kind="write">' + th('InboxAiGenerate') + '</button></div></div>'
+			+ '<div class="ibx-ai__pane" data-pane="correct"><div class="ibx-ai__row"><p class="ibx-ai__hint">' + th('InboxAiCorrectHint') + '</p>'
+			+ '<span class="ibx-ai__spacer"></span><button type="button" class="ibx-btn ibx-btn--primary ibx-btn--sm ibx-js-airun" data-kind="rephrase" data-style="correct">' + th('InboxAiCorrect') + '</button></div></div>'
 			+ '<div class="ibx-ai__pane" data-pane="rephrase"><p class="ibx-ai__hint">' + th('InboxAiOnSelection') + '</p><div class="ibx-ai__row">'
-			+ ['shorter', 'formal', 'warm', 'correct'].map(s => '<button type="button" class="ibx-btn ibx-btn--sm ibx-js-airun" data-kind="rephrase" data-style="' + s + '">' + th('InboxAiStyle_' + s) + '</button>').join('') + '</div></div>'
+			+ ['shorter', 'formal', 'warm'].map(s => '<button type="button" class="ibx-btn ibx-btn--sm ibx-js-airun" data-kind="rephrase" data-style="' + s + '">' + th('InboxAiStyle_' + s) + '</button>').join('') + '</div></div>'
 			+ '<div class="ibx-ai__pane" data-pane="translate"><p class="ibx-ai__hint">' + th('InboxAiOnSelection') + '</p><div class="ibx-ai__row">'
 			+ '<label for="' + w.id + '-ailang">' + th('InboxAiLang') + '</label><select class="ibx-field ibx-field--medium ibx-js-ailang" data-combo id="' + w.id + '-ailang">'
 			+ langs.map(c => '<option value="' + c + '"' + (c === defLang ? ' selected' : '') + '>' + esc(langName(c)) + '</option>').join('') + '</select>'
 			+ '<button type="button" class="ibx-btn ibx-btn--primary ibx-btn--sm ibx-js-airun" data-kind="translate">' + th('InboxAiTranslate') + '</button></div></div>'
 			+ '<div class="ibx-ai__result ibx-js-airesult" aria-live="polite" hidden></div>'
 			+ '<p class="ibx-ai__note">' + th('InboxAiNote') + '</p>';
-		const panes = () => $$('.ibx-ai__pane', box).forEach(p => {
-			p.hidden = p.dataset.pane !== box.dataset.mode;
+		aiMode(w, box, box.dataset.mode);
+		$$('[name="' + w.id + '-aimode"]', box).forEach(r => r.addEventListener('change', () => aiMode(w, box, r.value)));
+		// The correction has nothing to choose: a click on its mode runs it at once (the keyboard only shows its pane)
+		const correct = $('[name="' + w.id + '-aimode"][value="correct"]', box).closest('label');
+		correct.addEventListener('click', e => {
+			if (e.detail > 0 && !e.target.matches('input')) {
+				aiMode(w, box, 'correct');
+				aiRun(w, box, { kind: 'rephrase', style: 'correct' });
+			}
 		});
-		panes();
-		$$('[name="' + w.id + '-aimode"]', box).forEach(r => r.addEventListener('change', () => {
-			box.dataset.mode = r.value;
-			panes();
-		}));
 		$('.ibx-js-aiclose', box).addEventListener('click', () => aiToggle(w, false));
 		// The selection of the text stays: a click in the panel (out of its fields) never takes the focus from it
 		box.addEventListener('mousedown', e => {
@@ -1852,8 +1856,106 @@
 			}
 		});
 	}
+	/** The mode of the panel: its radio checked and its pane alone shown */
+	function aiMode(w, box, mode) {
+		box.dataset.mode = mode;
+		const r = $('[name="' + w.id + '-aimode"][value="' + mode + '"]', box);
+		if (r) {
+			r.checked = true;
+		}
+		$$('.ibx-ai__pane', box).forEach(p => {
+			p.hidden = p.dataset.pane !== mode;
+		});
+	}
+	/** F7 (the key of the spelling in the office suites): the panel opened on the correction, run at once */
+	function aiCorrect(w) {
+		const b = $('[data-cmd="ai"]', w.dlg);
+		const box = $('.ibx-js-ai', w.dlg);
+		if (!b || b.hidden || !box || w.sourceMode) {
+			return;
+		}
+		box.dataset.mode = 'correct';
+		if (box.hidden) {
+			aiToggle(w, true);
+		}
+		aiMode(w, box, 'correct');
+		aiRun(w, box, { kind: 'rephrase', style: 'correct' });
+	}
+	/**
+	 * The words changed by a correction marked in its proposal (only there: the mail gets the answer as it came).
+	 * Returns the number of changes (words added, changed or removed, a run of them counting once), -1 when the
+	 * texts are too long to compare.
+	 */
+	function aiMarkChanges(el, before) {
+		const a = before.match(/\S+/g) || [];
+		const toks = [];
+		const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+			const re = /\S+/g;
+			let m;
+			while ((m = re.exec(n.data))) {
+				toks.push({ node: n, start: m.index, end: m.index + m[0].length, word: m[0] });
+			}
+		}
+		const na = a.length;
+		const nb = toks.length;
+		if ((na + 1) * (nb + 1) > 2000000) {
+			return -1;
+		}
+		// Longest common run of words, from the end: lcs[i][j] for a[i..] and toks[j..]
+		const W = nb + 1;
+		const lcs = new Uint16Array((na + 1) * W);
+		for (let i = na - 1; i >= 0; i--) {
+			for (let j = nb - 1; j >= 0; j--) {
+				lcs[i * W + j] = a[i] === toks[j].word ? lcs[(i + 1) * W + j + 1] + 1 : Math.max(lcs[(i + 1) * W + j], lcs[i * W + j + 1]);
+			}
+		}
+		let i = 0;
+		let j = 0;
+		let count = 0;
+		let inChange = false;
+		while (i < na || j < nb) {
+			if (i < na && j < nb && a[i] === toks[j].word) {
+				i++;
+				j++;
+				inChange = false;
+				continue;
+			}
+			if (!inChange) {
+				count++;
+				inChange = true;
+			}
+			if (j < nb && (i >= na || lcs[i * W + j + 1] >= lcs[(i + 1) * W + j])) {
+				toks[j].mark = true;
+				j++;
+			} else {
+				i++;
+			}
+		}
+		// Marked from the end: a split of a text node keeps the offsets of the words before it
+		for (let k = nb - 1; k >= 0; k--) {
+			if (!toks[k].mark) {
+				continue;
+			}
+			let first = k;
+			while (first > 0 && toks[first - 1].mark && toks[first - 1].node === toks[k].node) {
+				first--;
+			}
+			const r = document.createRange();
+			r.setStart(toks[k].node, toks[first].start);
+			r.setEnd(toks[k].node, toks[k].end);
+			const mark = document.createElement('mark');
+			mark.className = 'ibx-ai__mark';
+			r.surroundContents(mark);
+			k = first;
+		}
+		return count;
+	}
 	/** A request: on the selection, else the whole text; the answer shown as a proposal, never put in the mail by itself */
 	async function aiRun(w, box, req) {
+		if (box.dataset.busy) {
+			return;
+		}
 		const ed = w.editor;
 		const range = ed.selectionRange ? ed.selectionRange() : null;
 		const onSelection = !!(range && range.text.trim() !== '');
@@ -1881,6 +1983,7 @@
 		res.hidden = false;
 		res.innerHTML = '<p class="ibx-ai__working">' + ic('magic') + ' ' + th('InboxAiWorking') + '</p>';
 		$$('.ibx-js-airun', box).forEach(b => b.setAttribute('aria-disabled', 'true'));
+		box.dataset.busy = '1';
 		let r;
 		try {
 			r = await post('compose', 'ai', data);
@@ -1890,6 +1993,7 @@
 			$('.ibx-js-airetry', res).addEventListener('click', () => aiRun(w, box, req));
 			return;
 		} finally {
+			delete box.dataset.busy;
 			$$('.ibx-js-airun', box).forEach(b => b.removeAttribute('aria-disabled'));
 		}
 		// Cleaned by the allow list of the mails on the server (no script, no event, no picture from elsewhere)
@@ -1900,6 +2004,16 @@
 			+ '<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-airetry">' + th('InboxAiRetry') + '</button></div>';
 		// The one door too: the answer of the AI may be steered by the mail it read; a second layer after the server
 		$('.ibx-ai__proposal', res).innerHTML = I.safeHtml(r.html);
+		if (req.style === 'correct') {
+			const n = aiMarkChanges($('.ibx-ai__proposal', res), text);
+			if (n === 0) {
+				// Nothing to correct: no button that would only put the same words back
+				$('.ibx-ai__label', res).textContent = t('InboxAiNoCorrection');
+				$$('.ibx-js-aiuse', res).forEach(b => b.remove());
+			} else if (n > 0) {
+				$('.ibx-ai__label', res).textContent = n === 1 ? t('InboxAiCorrectionsOne') : t('InboxAiCorrectionsMany', n);
+			}
+		}
 		$('.ibx-js-airetry', res).addEventListener('click', () => aiRun(w, box, req));
 		$$('.ibx-js-aiuse', res).forEach(b => b.addEventListener('click', () => {
 			if (b.dataset.use === 'insert') {
@@ -3281,6 +3395,9 @@
 			} else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
 				e.preventDefault();
 				save(w, true);
+			} else if (e.key === 'F7' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+				e.preventDefault();
+				aiCorrect(w);
 			}
 			// Keys of the list never act from inside a writing
 			e.stopPropagation();

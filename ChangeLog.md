@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: the AI help corrects the spelling in one click, from its own mode « Correct » or the key F7 :   1.177.0
+  - modes Write, Correct, Rephrase, Translate: a click on Correct runs it at once, on the selection else the whole text.
+  - the words corrected are highlighted in the proposal; nothing to correct says so, without a button to replace.
+
 - FIX: the scheduled jobs of Inbox show their name instead of their key :   1.176.0
   - activate the module again: the jobs keep their settings, none is added twice
 

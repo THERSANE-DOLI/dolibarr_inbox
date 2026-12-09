@@ -2606,6 +2606,7 @@ textarea.ibx-field { min-height: 8rem; resize: vertical; padding: var(--ibx-s2);
 .ibx-ai__label { font-weight: 600; color: var(--ibx-text-muted); }
 .ibx-ai__proposal { max-height: 14rem; overflow: auto; font-size: var(--ibx-fs-body); overflow-wrap: anywhere; }
 .ibx-ai__proposal > :first-child { margin-top: 0; }
+.ibx-ai__mark { color: inherit; background: var(--ibx-warning-soft); box-shadow: inset 0 -2px 0 var(--ibx-warning); border-radius: var(--ibx-radius-sm); }
 .ibx-ai__working { margin: 0; color: var(--ibx-text-muted); }
 .ibx-ai__working .ibx-icon { animation: ibx-ai-pulse 1.2s ease-in-out infinite; color: var(--ibx-accent); }
 @keyframes ibx-ai-pulse { 50% { opacity: .35; } }
