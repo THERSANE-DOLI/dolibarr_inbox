@@ -51,7 +51,7 @@ class modInbox extends DolibarrModules
 		$this->descriptionlong = "ModuleInboxDescLong";
 		$this->editor_name = 'THERSANE';
 		$this->editor_url = 'https://www.thersane.fr';
-		$this->version = '1.175.0';
+		$this->version = '1.176.0';
 		// Last version published (Setup > Modules > Check the last version): the site of inbox answers the version
 		// of the latest GitHub release as plain text, kept 10 minutes; no download counted, nothing stored
 		$this->url_last_version = 'https://inbox.techsane.fr/api/download.php?version';
@@ -103,7 +103,7 @@ class modInbox extends DolibarrModules
 
 		$this->cronjobs = array(
 			0 => array(
-				'label' => 'InboxCronPurge',
+				'label' => 'InboxCronPurge:inbox@inbox',
 				'jobtype' => 'method',
 				'class' => '/inbox/class/inbox.class.php',
 				'objectname' => 'Inbox',
@@ -121,7 +121,7 @@ class modInbox extends DolibarrModules
 
 		// Synchronisation of the index of the mailboxes (read only), every minute, within a time budget
 		$this->cronjobs[] = array(
-			'label' => 'InboxCronSync',
+			'label' => 'InboxCronSync:inbox@inbox',
 			'jobtype' => 'method',
 			'class' => '/inbox/class/inboxsync.class.php',
 			'objectname' => 'InboxSync',
@@ -138,7 +138,7 @@ class modInbox extends DolibarrModules
 		// Queue of the sending (1.17.0): mails due after their delay or at their date, every minute (the page
 		// sends them itself when it is open)
 		$this->cronjobs[] = array(
-			'label' => 'InboxCronOutbox',
+			'label' => 'InboxCronOutbox:inbox@inbox',
 			'jobtype' => 'method',
 			'class' => '/inbox/class/inboxoutbox.class.php',
 			'objectname' => 'InboxOutbox',
@@ -155,7 +155,7 @@ class modInbox extends DolibarrModules
 		// Full text search (1.20.0): the next mails of the mailboxes indexed sent to Meilisearch, every minute
 		// (nothing done while the option is off)
 		$this->cronjobs[] = array(
-			'label' => 'InboxCronFulltext',
+			'label' => 'InboxCronFulltext:inbox@inbox',
 			'jobtype' => 'method',
 			'class' => '/inbox/class/inboxfulltext.class.php',
 			'objectname' => 'InboxFulltext',
@@ -172,7 +172,7 @@ class modInbox extends DolibarrModules
 		// Blocked senders (1.87.0): checked again every night; became known to Dolibarr = told to the managers of the
 		// list (still blocked), became protected (user, recognized domain...) = unblocked
 		$this->cronjobs[] = array(
-			'label' => 'InboxCronBlockedCheck',
+			'label' => 'InboxCronBlockedCheck:inbox@inbox',
 			'jobtype' => 'method',
 			'class' => '/inbox/class/inboxblockedsender.class.php',
 			'objectname' => 'InboxBlockedSender',
@@ -189,7 +189,7 @@ class modInbox extends DolibarrModules
 
 		// Notifications (1.21.0): those still unread after 15 minutes go by mail to the users who chose it
 		$this->cronjobs[] = array(
-			'label' => 'InboxCronNotifMail',
+			'label' => 'InboxCronNotifMail:inbox@inbox',
 			'jobtype' => 'method',
 			'class' => '/inbox/class/inboxnotification.class.php',
 			'objectname' => 'InboxNotification',
@@ -206,7 +206,7 @@ class modInbox extends DolibarrModules
 		// Modules subscribed to the mailboxes (1.146.0): the mails given again after an error of a module, and the ones
 		// the synchronisation had no time for (it gives them itself at the end of each pass)
 		$this->cronjobs[] = array(
-			'label' => 'InboxCronConsumers',
+			'label' => 'InboxCronConsumers:inbox@inbox',
 			'jobtype' => 'method',
 			'class' => '/inbox/class/inboxconsumerdelivery.class.php',
 			'objectname' => 'InboxConsumerDelivery',
@@ -300,6 +300,10 @@ class modInbox extends DolibarrModules
 
 		$this->remove($options);
 
+		// Jobs created before their label carried its lang file: renamed, not added a second time
+		if ($this->renameOldCronLabels() < 0) {
+			return -1;
+		}
 		$sql = array();
 		$result = $this->_init($sql, $options);
 		if ($result > 0 && $this->installDefaultTags() < 0) {
@@ -526,5 +530,37 @@ class modInbox extends DolibarrModules
 	{
 		$sql = array();
 		return $this->_remove($sql, $options);
+	}
+
+	/**
+	 * Scheduled jobs created before their label carried its lang file (« Key:module@module »): the list of the jobs
+	 * loads only that file, so they showed their bare key. Renamed here, else _init() would add each job again (it
+	 * finds a job by its exact label). Replayable: nothing left to rename on a second run.
+	 *
+	 * @return int<-1,1>	1 if OK, -1 if KO
+	 */
+	protected function renameOldCronLabels()
+	{
+		$table = $this->db->prefix().'cronjob';
+		foreach ($this->cronjobs as $job) {
+			if (!preg_match('/^([^:]+):/', (string) $job['label'], $reg)) {
+				continue;
+			}
+			$old = $reg[1];
+			$rows = $this->db->getRows("SELECT rowid, entity FROM ".$table." WHERE label = '".$this->db->escape($old)."'"
+				." AND classesname = '".$this->db->escape($job['class'])."' LIMIT 100");
+			foreach (is_array($rows) ? $rows : array() as $row) {
+				$taken = $this->db->getRow("SELECT rowid FROM ".$table." WHERE label = '".$this->db->escape($job['label'])."'"
+					." AND entity = ".((int) $row->entity));
+				// The job already exists under its new label (module enabled again by an older copy): the old one goes
+				$sql = $taken ? "DELETE FROM ".$table." WHERE rowid = ".((int) $row->rowid)
+					: "UPDATE ".$table." SET label = '".$this->db->escape($job['label'])."' WHERE rowid = ".((int) $row->rowid);
+				if (!$this->db->query($sql)) {
+					$this->error = $this->db->lasterror();
+					return -1;
+				}
+			}
+		}
+		return 1;
 	}
 }

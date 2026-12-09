@@ -192,12 +192,14 @@ class InboxServer
 			}
 			$last = $r->datelastrun ? (int) $this->db->jdate($r->datelastrun) : 0;
 			$ok = $r->lastresult === null || $r->lastresult === '' || (string) $r->lastresult === '0';
+			// The label carries its lang file (« InboxCronSync:inbox@inbox »), as the list of the jobs of Dolibarr wants
+			$key = preg_replace('/:.*$/', '', (string) $r->label);
 			$jobs[] = array(
 				'id' => (int) $r->rowid,
-				'key' => (string) $r->label,
-				'label' => $langs->transnoentities((string) $r->label),
+				'key' => $key,
+				'label' => $langs->transnoentities($key),
 				'active' => (int) $r->status === 1 ? 1 : 0,
-				'needed' => in_array((string) $r->label, self::NEEDED_JOBS, true) ? 1 : 0,
+				'needed' => in_array($key, self::NEEDED_JOBS, true) ? 1 : 0,
 				'every' => (int) $r->frequency * (int) $r->unitfrequency,
 				'last' => $last,
 				'last_ok' => $last ? ($ok ? 1 : 0) : null,

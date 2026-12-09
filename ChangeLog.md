@@ -1,5 +1,8 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: the scheduled jobs of Inbox show their name instead of their key :   1.176.0
+  - activate the module again: the jobs keep their settings, none is added twice
+
 - FIX: an update or a cancel of an invitation that does not come from its organizer no longer changes the agenda :   1.175.0
   - anyone who got the invitation could send one with the same event: the card says who sent it, without buttons.
   - no answer goes to an organizer other than the one of the invitation received first.
