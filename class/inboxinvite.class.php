@@ -130,7 +130,7 @@ class InboxInvite
 	{
 		global $conf;
 
-		$row = $this->db->getRow("SELECT rowid, sequence, partstat, date_reply, fk_actioncomm, agenda_sequence FROM ".$this->db->prefix()."inbox_invite"
+		$row = $this->db->getRow("SELECT rowid, sequence, partstat, date_reply, fk_actioncomm, agenda_sequence, organizer FROM ".$this->db->prefix()."inbox_invite"
 			." WHERE entity = ".((int) $conf->entity)." AND fk_user = ".((int) $user->id)." AND uid_hash = '".$this->db->escape(sha1((string) $uid))."'");
 
 		return is_object($row) ? $row : null;
@@ -148,6 +148,10 @@ class InboxInvite
 
 		$p = $this->db->prefix();
 		$row = $this->state($user, $uid);
+		// The organizer is the one of the first answer or agenda: never written again (an update cannot change it)
+		if ($row && (string) $row->organizer !== '') {
+			unset($set['organizer']);
+		}
 		$sql = array();
 		foreach ($set as $k => $v) {
 			$sql[$k] = $v === null ? 'NULL' : (is_int($v) ? (string) $v : "'".$this->db->escape((string) $v)."'");
@@ -160,6 +164,33 @@ class InboxInvite
 			$sql += array('entity' => (string) ((int) $conf->entity), 'fk_user' => (string) ((int) $user->id), 'uid_hash' => "'".$this->db->escape(sha1((string) $uid))."'");
 			$this->db->query("INSERT INTO ".$p."inbox_invite (".implode(', ', array_keys($sql)).") VALUES (".implode(', ', $sql).")");
 		}
+	}
+
+	/**
+	 * A mail about an event already answered or in the agenda that does not come from its organizer. Anyone who got
+	 * the invitation knows its UID and may send an update or a cancel of it: the agenda is never changed from such a
+	 * mail, and no answer goes to an organizer other than the first one.
+	 *
+	 * @param object|null         $state State of the event (state())
+	 * @param array<string,mixed> $e     Event of the mail
+	 * @param string              $from  Address of the sender of the mail
+	 * @return string '' when trusted, 'organizer' when the organizer is not the first one, 'sender' when sent by another address
+	 */
+	public static function suspect($state, array $e, $from)
+	{
+		if (!$state) {
+			return '';
+		}
+		$org = $e['organizer'] ? (string) $e['organizer']['email'] : '';
+		$first = strtolower((string) ($state->organizer ?? ''));
+		if ($first !== '' && $org !== $first) {
+			return 'organizer';
+		}
+		if ($org === '' || strtolower(trim((string) $from)) !== $org) {
+			return 'sender';
+		}
+
+		return '';
 	}
 
 	/**
@@ -216,6 +247,13 @@ class InboxInvite
 		$agenda = $state ? $this->agendaRow((int) $state->fk_actioncomm) : null;
 		$canSend = InboxAccess::atLeast($reader->level, InboxAccess::LEVEL_SEND);
 		$cancelled = $method === 'CANCEL' || $e['status'] === 'CANCELLED';
+		// A change of an event already known (cancel, or a sequence above the one answered or put in the agenda)
+		$change = $state && ($cancelled || (int) $e['sequence'] > max((int) $state->sequence, (int) $state->agenda_sequence));
+		$suspect = $state ? self::suspect($state, $e, (string) $reader->row->from_email) : '';
+		if ($suspect === 'sender' && !$change) {
+			// The first invitation itself (forwarded, or sent by an assistant): it changes nothing already known
+			$suspect = '';
+		}
 		$conflicts = array();
 		if ($method === 'REQUEST' && !$cancelled && $e['start'] && !$e['allday']) {
 			$rows = $this->db->getRows("SELECT id, label FROM ".$this->db->prefix()."actioncomm WHERE fk_user_action = ".((int) $user->id)
@@ -248,12 +286,15 @@ class InboxInvite
 			'attendees_count' => count($e['attendees']),
 			'me' => $me ? $me['email'] : '',
 			'cancelled' => $cancelled,
+			'suspect' => $suspect,
+			'sender' => $suspect !== '' ? strtolower((string) $reader->row->from_email) : '',
+			'first_organizer' => $suspect === 'organizer' ? (string) $state->organizer : '',
 			'reply' => $state && $state->partstat ? array('partstat' => (string) $state->partstat, 'date' => (int) $this->db->jdate($state->date_reply), 'sequence' => (int) $state->sequence) : null,
 			'agenda' => $agenda ? array('id' => (int) $agenda->id, 'url' => DOL_URL_ROOT.'/comm/action/card.php?id='.((int) $agenda->id), 'outdated' => (int) $state->agenda_sequence < (int) $e['sequence']) : null,
 			// Answer to the organizer: an invitation (REQUEST) not cancelled, the right to send from this mailbox, not our own invitation
-			'can_reply' => $method === 'REQUEST' && !$cancelled && $canSend && $org !== null && !in_array($org['email'], $mine, true) && $e['uid'] !== '',
+			'can_reply' => $method === 'REQUEST' && !$cancelled && $suspect !== 'organizer' && $canSend && $org !== null && !in_array($org['email'], $mine, true) && $e['uid'] !== '',
 			'can_send' => $canSend,
-			'can_agenda' => self::canAgenda($user) && $e['uid'] !== '' && $e['start'] > 0,
+			'can_agenda' => self::canAgenda($user) && $e['uid'] !== '' && $e['start'] > 0 && $suspect === '',
 			'conflicts' => $conflicts,
 		);
 	}
@@ -316,6 +357,10 @@ class InboxInvite
 		if ($l['method'] !== 'REQUEST') {
 			return $this->fail('no_invite');
 		}
+		// Never an answer to an organizer other than the first one (the agenda is checked in toAgenda())
+		if (self::suspect($this->state($user, $e['uid']), $e, (string) $reader->row->from_email) === 'organizer') {
+			return $this->fail('suspect');
+		}
 		$sent = false;
 		if ($send) {
 			if (!InboxAccess::atLeast($reader->level, InboxAccess::LEVEL_SEND)) {
@@ -357,7 +402,8 @@ class InboxInvite
 			InboxActionLog::add($this->db, $user, (int) $reader->account->id, 'invite_reply', array((object) array('message_id' => (string) $reader->row->message_id, 'subject' => (string) $reader->row->subject)),
 				(string) $reader->row->folder_path, '', 0, strtolower($partstat).' > '.$org['email']);
 		}
-		$this->save($user, $e['uid'], array('sequence' => (int) $e['sequence'], 'partstat' => $partstat, 'date_reply' => $this->db->idate(dol_now())));
+		$this->save($user, $e['uid'], array('sequence' => (int) $e['sequence'], 'partstat' => $partstat, 'date_reply' => $this->db->idate(dol_now()),
+			'organizer' => $e['organizer'] ? (string) $e['organizer']['email'] : null));
 		$eventId = 0;
 		if ($agenda && $partstat !== 'DECLINED' && $this->known($user, $e, $l['method']) === null) {
 			$eventId = $this->toAgenda($user, $reader, $e);
@@ -392,6 +438,11 @@ class InboxInvite
 		$exists = $state && $this->agendaRow((int) $state->fk_actioncomm) && $event->fetch((int) $state->fk_actioncomm) > 0;
 		if ($exists && (int) $event->userownerid !== (int) $user->id) {
 			$this->fail('no_agenda');
+			return 0;
+		}
+		// An event already in the agenda is brought up to date by its organizer only
+		if ($exists && self::suspect($state, $e, (string) $reader->row->from_email) !== '') {
+			$this->fail('suspect');
 			return 0;
 		}
 		if ($e['allday']) {
@@ -431,7 +482,7 @@ class InboxInvite
 			$this->fail('agenda_error', $event->error);
 			return 0;
 		}
-		$this->save($user, $e['uid'], array('fk_actioncomm' => (int) $id, 'agenda_sequence' => (int) $e['sequence']));
+		$this->save($user, $e['uid'], array('fk_actioncomm' => (int) $id, 'agenda_sequence' => (int) $e['sequence'], 'organizer' => $org ? (string) $org['email'] : null));
 		// The mail linked to the event, as any link of inbox (shown in the bandeau and on the event)
 		if ((string) $reader->row->message_id !== '') {
 			$refs = new InboxMailRef($this->db);
@@ -572,6 +623,10 @@ class InboxInvite
 		$event = new ActionComm($this->db);
 		if (!$state || !$this->agendaRow((int) $state->fk_actioncomm) || $event->fetch((int) $state->fk_actioncomm) <= 0 || (int) $event->userownerid !== (int) $user->id || !self::canAgenda($user)) {
 			return $this->fail('no_agenda');
+		}
+		// A cancel of an event of the agenda counts from its organizer only
+		if (self::suspect($state, $e, (string) $l['reader']->row->from_email) !== '') {
+			return $this->fail('suspect');
 		}
 		// Cancelled, not removed: the history stays; the time is free again
 		$langs->loadLangs(array('main', 'inbox@inbox'));

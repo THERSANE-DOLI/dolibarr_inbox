@@ -194,13 +194,18 @@ class InboxInviteTest extends InboxImapTestCase
 	 * @param string $start    Start
 	 * @return string
 	 */
-	protected function rawInvite($id, $method = 'REQUEST', $sequence = 0, $start = '20261110T100000')
+	protected function rawInvite($id, $method = 'REQUEST', $sequence = 0, $start = '20261110T100000', $from = 'orga@inbox-test.invalid', $organizer = '')
 	{
-		return "Message-ID: <".$id.self::MARK.">\r\nFrom: Marc Durand <orga@inbox-test.invalid>\r\nTo: ".self::BOX."\r\nSubject: ZzInvite ".$id."\r\n"
+		$ics = self::ics($method, $sequence, $start);
+		if ($organizer !== '') {
+			$ics = str_replace('mailto:orga@inbox-test.invalid', 'mailto:'.$organizer, $ics);
+		}
+
+		return "Message-ID: <".$id.self::MARK.">\r\nFrom: Marc Durand <".$from.">\r\nTo: ".self::BOX."\r\nSubject: ZzInvite ".$id."\r\n"
 			."Date: ".date('r', mktime(10, 0, 0, 11, 2, 2026))."\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"b1\"\r\n\r\n"
 			."--b1\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nVous êtes invité.\r\n"
 			."--b1\r\nContent-Type: text/calendar; charset=utf-8; method=".$method."\r\nContent-Transfer-Encoding: base64\r\n\r\n"
-			.chunk_split(base64_encode(self::ics($method, $sequence, $start)))."--b1--\r\n";
+			.chunk_split(base64_encode($ics))."--b1--\r\n";
 	}
 
 	/**
@@ -401,6 +406,80 @@ class InboxInviteTest extends InboxImapTestCase
 		$bob = $this->user('bob');
 		$this->assertNull($invite->reply($bob, (int) $row->rowid, 'ACCEPTED', true, '', false), 'a mailbox bob cannot read');
 		$this->assertSame('not_found', $invite->errorCode);
+	}
+
+	/**
+	 * Anyone who got the invitation knows its UID: an update or a cancel of an event already answered that does not
+	 * come from its first organizer is told and never changes the agenda nor sends an answer
+	 *
+	 * @return void
+	 */
+	public function testForgedUpdateOrCancel()
+	{
+		$a = $this->ready();
+		if (!isModEnabled('agenda')) {
+			$this->markTestSkipped('Module Agenda off on the test database');
+		}
+		$this->put($this->rawInvite('inv5'));
+		$this->sync($a);
+		$row = $this->row($a, 'inv5');
+		$this->assertNotNull($row);
+		$invite = new InboxInvite($this->db);
+		$res = $invite->reply($this->admin, (int) $row->rowid, 'ACCEPTED', false, '', true);
+		$this->assertNotNull($res, $invite->errorCode.' '.$invite->error);
+		$this->assertGreaterThan(0, $res['agenda']);
+		$this->assertSame('orga@inbox-test.invalid', $invite->state($this->admin, self::UID)->organizer, 'first organizer kept');
+		require_once DOL_DOCUMENT_ROOT.'/comm/action/class/actioncomm.class.php';
+		$ev = new ActionComm($this->db);
+		$ev->fetch($res['agenda']);
+		$label = $ev->label;
+		$datep = (int) $ev->datep;
+
+		// The first invitation read again: nothing suspect
+		$reader = new InboxReader($this->db);
+		$this->assertTrue($reader->load($this->admin, (int) $row->rowid));
+		$this->assertSame('', $reader->describe($this->admin, $reader->raw($this->admin))['invite']['suspect']);
+
+		// Cancel sent by another attendee, naming the real organizer
+		$this->put($this->rawInvite('inv6', 'CANCEL', 1, '20261110T100000', 'autre@inbox-test.invalid'));
+		$this->sync($a);
+		$row6 = $this->row($a, 'inv6');
+		$r6 = new InboxReader($this->db);
+		$this->assertTrue($r6->load($this->admin, (int) $row6->rowid));
+		$v6 = $r6->describe($this->admin, $r6->raw($this->admin))['invite'];
+		$this->assertSame('sender', $v6['suspect']);
+		$this->assertSame('autre@inbox-test.invalid', $v6['sender']);
+		$this->assertFalse($v6['can_agenda']);
+		$this->assertNull($invite->agenda($this->admin, (int) $row6->rowid, 'cancel'), 'forged cancel refused');
+		$this->assertSame('suspect', $invite->errorCode);
+
+		// Update moving the event, sent and signed by another organizer
+		$this->put($this->rawInvite('inv7', 'REQUEST', 2, '20261110T150000', 'pirate@inbox-test.invalid', 'pirate@inbox-test.invalid'));
+		$this->sync($a);
+		$row7 = $this->row($a, 'inv7');
+		$r7 = new InboxReader($this->db);
+		$this->assertTrue($r7->load($this->admin, (int) $row7->rowid));
+		$v7 = $r7->describe($this->admin, $r7->raw($this->admin))['invite'];
+		$this->assertSame('organizer', $v7['suspect']);
+		$this->assertSame('orga@inbox-test.invalid', $v7['first_organizer']);
+		$this->assertFalse($v7['can_reply'], 'no answer to another organizer');
+		$this->assertNull($invite->agenda($this->admin, (int) $row7->rowid, 'add'), 'forged update refused');
+		$this->assertSame('suspect', $invite->errorCode);
+		$this->assertNull($invite->reply($this->admin, (int) $row7->rowid, 'ACCEPTED', true, '', true));
+		$this->assertSame('suspect', $invite->errorCode);
+		$this->assertSame('orga@inbox-test.invalid', $invite->state($this->admin, self::UID)->organizer, 'organizer never written again');
+
+		$ev->fetch($res['agenda']);
+		$this->assertSame($label, $ev->label, 'agenda event untouched');
+		$this->assertSame($datep, (int) $ev->datep);
+
+		// The real organizer still moves it
+		$this->put($this->rawInvite('inv8', 'REQUEST', 3, '20261110T110000'));
+		$this->sync($a);
+		$row8 = $this->row($a, 'inv8');
+		$this->assertNotNull($invite->agenda($this->admin, (int) $row8->rowid, 'add'), $invite->errorCode);
+		$ev->fetch($res['agenda']);
+		$this->assertSame(gmmktime(10, 0, 0, 11, 10, 2026), (int) $ev->datep);
 	}
 
 	/**

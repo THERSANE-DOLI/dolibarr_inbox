@@ -41,9 +41,9 @@ function inboxInviteFail($code, $detail)
 	global $langs;
 
 	$http = array('not_found' => 404, 'gone' => 404, 'no_send' => 403, 'no_agenda' => 403, 'bad_value' => 400, 'no_invite' => 409, 'no_receipt' => 409,
-		'receipt_abuse' => 409, 'no_organizer' => 409, 'mails_disabled' => 409, 'bad_address' => 422);
+		'receipt_abuse' => 409, 'no_organizer' => 409, 'suspect' => 409, 'mails_disabled' => 409, 'bad_address' => 422);
 	$keys = array('not_found' => 'InboxComposeGone', 'gone' => 'InboxComposeGone', 'no_send' => 'InboxErrorNeedSend', 'no_agenda' => 'InboxInviteNoAgenda',
-		'no_invite' => 'InboxInviteGone', 'no_receipt' => 'InboxReceiptGone', 'receipt_abuse' => 'InboxReceiptAbuse', 'no_organizer' => 'InboxInviteNoOrganizer',
+		'no_invite' => 'InboxInviteGone', 'no_receipt' => 'InboxReceiptGone', 'receipt_abuse' => 'InboxReceiptAbuse', 'no_organizer' => 'InboxInviteNoOrganizer', 'suspect' => 'InboxInviteSuspect',
 		'mails_disabled' => 'InboxComposeMailsDisabled', 'bad_address' => 'InboxComposeBadAddress', 'smtp_no_server' => 'InboxComposeSmtpNoServer',
 		'smtp_auth' => 'InboxComposeSmtpAuth', 'smtp_recipient' => 'InboxComposeSmtpRecipient', 'smtp_connect' => 'InboxComposeSmtpConnect',
 		'smtp_certificate' => 'InboxComposeSmtpCertificate', 'smtp_master' => 'InboxComposeSmtpMaster', 'smtp_no_password' => 'InboxComposeSmtpAuth',

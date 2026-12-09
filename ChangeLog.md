@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: an update or a cancel of an invitation that does not come from its organizer no longer changes the agenda :   1.175.0
+  - anyone who got the invitation could send one with the same event: the card says who sent it, without buttons.
+  - no answer goes to an organizer other than the one of the invitation received first.
+
 - FIX: the rules written on the mail server are written again on their own after a fix of Inbox :   1.174.3
   - the scheduled job writes again the rules of every mailbox, as they are (no need to save them again);
     a protected mailbox when its rules are opened. Never rules changed outside Inbox.

@@ -15,6 +15,7 @@
 
 -- Invitations answered (1.22.0): one row per user and event (UID of the invitation, whatever the mailbox or
 -- the copy of the mail): the answer given, and the event of the agenda of Dolibarr made from it (updates, cancel).
+-- organizer (1.175.0): the one of the first answer or agenda, an update or a cancel from another one changes nothing.
 CREATE TABLE llx_inbox_invite(
 	rowid integer AUTO_INCREMENT PRIMARY KEY NOT NULL,
 	entity integer DEFAULT 1 NOT NULL,
@@ -25,5 +26,6 @@ CREATE TABLE llx_inbox_invite(
 	date_reply datetime DEFAULT NULL,
 	fk_actioncomm integer DEFAULT NULL,
 	agenda_sequence integer DEFAULT 0 NOT NULL,
+	organizer varchar(255) DEFAULT NULL,
 	tms timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=innodb;

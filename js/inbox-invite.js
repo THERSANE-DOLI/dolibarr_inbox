@@ -220,6 +220,13 @@
 			+ (inv.rrule ? '<div class="ibx-invite__line ibx-muted">' + esc(inv.rrule) + '</div>' : '')
 			+ (inv.location ? '<div class="ibx-invite__line"><span class="ibx-muted">' + th('InboxInviteWhere') + ' :</span> ' + esc(inv.location) + '</div>' : '')
 			+ (inv.organizer ? '<div class="ibx-invite__line"><span class="ibx-muted">' + th('InboxInviteOrganizer') + ' :</span> ' + person(inv.organizer) + '</div>' : '');
+		// A change of a known event that does not come from its organizer (1.175.0): told, the agenda buttons are gone
+		if (inv.suspect) {
+			const org = inv.organizer ? inv.organizer.email : '?';
+			html += I.html`<div class="ibx-invite__line ibx-invite__suspect" role="note">${I.raw(ic('warning'))}<span>${inv.suspect === 'organizer'
+				? t('InboxInviteSuspectOrganizer', org, inv.first_organizer, inv.first_organizer)
+				: t('InboxInviteSuspectSender', org, inv.sender)}</span></div>`;
+		}
 		if (inv.attendees.length) {
 			html += '<details class="ibx-invite__people"><summary>' + th('InboxInviteAttendees', inv.attendees_count) + '</summary><ul>'
 				+ inv.attendees.map(a => '<li>' + person(a) + ' ' + stateChip(a.partstat) + '</li>').join('')
@@ -259,9 +266,10 @@
 		let agenda = '';
 		if (inv.agenda) {
 			agenda += '<a class="ibx-btn ibx-btn--sm ibx-btn--ghost" href="' + esc(inv.agenda.url) + '" target="_blank" rel="noopener">' + ic('agenda') + ' ' + th('InboxInviteInAgenda') + '</a>';
-			if (inv.cancelled) {
+			// Nothing changes the agenda from a mail that does not come from the organizer
+			if (inv.cancelled && !inv.suspect) {
 				agenda += '<button type="button" class="ibx-btn ibx-btn--sm ibx-js-invagenda" data-what="cancel">' + th('InboxInviteAgendaCancel') + '</button>';
-			} else if (inv.agenda.outdated) {
+			} else if (inv.agenda.outdated && !inv.suspect) {
 				agenda += '<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--primary ibx-js-invagenda" data-what="add">' + th('InboxInviteAgendaUpdate') + '</button>';
 			}
 		} else if (inv.can_agenda && !inv.cancelled && (inv.method !== 'REQUEST' || (inv.reply && inv.reply.partstat !== 'DECLINED'))) {

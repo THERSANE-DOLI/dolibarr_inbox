@@ -2348,6 +2348,8 @@ html.ibx-theme-fading *, html.ibx-theme-fading *::before, html.ibx-theme-fading 
 .ibx-invite__title { font-weight: 600; font-size: var(--ibx-fs-lg, 1.0625rem); overflow-wrap: anywhere; }
 .ibx-invite__line { overflow-wrap: anywhere; }
 .ibx-invite__conflict { color: var(--ibx-warning); display: flex; align-items: center; gap: var(--ibx-s1, 0.25rem); }
+.ibx-invite__suspect { color: var(--ibx-warning); display: flex; align-items: flex-start; gap: var(--ibx-s1, 0.25rem); font-weight: 600; }
+.ibx-invite__suspect .ibx-icon { flex: none; margin-top: 0.125rem; }
 .ibx-invite__people ul { margin: var(--ibx-s1, 0.25rem) 0 0; padding-left: var(--ibx-s4); display: grid; gap: 0.125rem; }
 .ibx-invite__people summary { cursor: pointer; color: var(--ibx-text-muted); }
 .ibx-invite__actions { display: flex; flex-wrap: wrap; gap: var(--ibx-s2); margin-top: var(--ibx-s2); }
