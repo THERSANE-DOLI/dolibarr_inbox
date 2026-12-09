@@ -1088,6 +1088,8 @@ textarea.ibx-field { min-height: 6rem; padding: var(--ibx-s2); resize: vertical;
 	color: var(--ibx-text); background: var(--ibx-bg); border: 1px solid var(--ibx-border-strong); border-radius: var(--ibx-radius);
 }
 .ibx-sx__select.is-set { color: var(--ibx-accent); background: var(--ibx-accent-soft); border-color: var(--ibx-accent); }
+/* Custom period (1.178.0): its two days side by side, together on the next line when the row is full */
+.ibx-sx__dates { display: inline-flex; flex-wrap: wrap; gap: var(--ibx-s1) var(--ibx-s2); }
 .ibx-sx__deep {
 	display: grid; grid-template-columns: auto 1fr auto; gap: 0 var(--ibx-s2); align-items: center; margin: 0 calc(-1 * var(--ibx-s2)); padding: var(--ibx-s2);
 	background: var(--ibx-accent-softer); border: 1px solid color-mix(in srgb, var(--ibx-accent) 35%, transparent); border-radius: var(--ibx-radius); cursor: pointer;

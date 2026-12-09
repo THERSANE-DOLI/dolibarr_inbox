@@ -20,6 +20,7 @@
 		"more-v": ["dots-vertical", "outline"],
 		"filter": ["filter", "outline"],
 		"search": ["search", "outline"],
+		"exact-words": ["quote", "outline"],
 		"quickfilter": ["bolt", "outline"],
 		"view-table": ["list", "outline"],
 		"view-cards": ["layout-grid", "outline"],

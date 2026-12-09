@@ -34,10 +34,10 @@ class InboxView
 	const CHIP_OPS = array('from', 'to', 'subject', 'before', 'after', 'tag');
 
 	/** Filters a view may keep */
-	const FILTERS = array('unread', 'flagged', 'attachment', 'mine');
+	const FILTERS = array('unread', 'flagged', 'attachment', 'mine', 'exact');
 
 	/** Periods a view may keep */
-	const PERIODS = array('', 'today', 'd7', 'd30', 'd365');
+	const PERIODS = array('', 'today', 'd7', 'd30', 'd365', 'custom');
 
 	/** Views of one user at most (his own) */
 	const MAX_OWN = 100;
@@ -348,10 +348,10 @@ class InboxView
 
 	/**
 	 * The search of a view kept as it may be replayed: words, pills of known operators, filters, thirdparty, tag,
-	 * period; every value bounded
+	 * period (its own dates when custom, 1.178.0); every value bounded
 	 *
 	 * @param mixed $s Search
-	 * @return array{q:string,chips:array<int,array{op:string,v:string,label:string}>,filters:array<string,bool>,soc:array{id:int,name:string}|null,tag:string,period:string}
+	 * @return array{q:string,chips:array<int,array{op:string,v:string,label:string}>,filters:array<string,bool>,soc:array{id:int,name:string}|null,tag:string,period:string,dfrom:string,dto:string}
 	 */
 	public static function cleanSearch($s)
 	{
@@ -366,6 +366,10 @@ class InboxView
 		foreach (self::FILTERS as $f) {
 			$filters[$f] = !empty($s['filters'][$f]);
 		}
+		$period = in_array((string) ($s['period'] ?? ''), self::PERIODS, true) ? (string) ($s['period'] ?? '') : '';
+		$day = function ($v) use ($period) {
+			return $period === 'custom' && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
+		};
 		$soc = null;
 		if (is_array($s['soc'] ?? null) && (int) ($s['soc']['id'] ?? 0) > 0) {
 			$soc = array('id' => (int) $s['soc']['id'], 'name' => mb_substr((string) ($s['soc']['name'] ?? ''), 0, 128, 'UTF-8'));
@@ -377,7 +381,9 @@ class InboxView
 			'filters' => $filters,
 			'soc' => $soc,
 			'tag' => mb_substr((string) ($s['tag'] ?? ''), 0, 64, 'UTF-8'),
-			'period' => in_array((string) ($s['period'] ?? ''), self::PERIODS, true) ? (string) ($s['period'] ?? '') : '',
+			'period' => $period,
+			'dfrom' => $day($s['dfrom'] ?? ''),
+			'dto' => $day($s['dto'] ?? ''),
 		);
 	}
 

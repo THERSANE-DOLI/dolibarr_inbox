@@ -49,12 +49,15 @@
 		box: 0,
 		pickOpen: false,
 		q: '',
-		filters: { unread: false, flagged: false, attachment: false, mine: false, archived: false, legit: false },
+		filters: { unread: false, flagged: false, attachment: false, mine: false, archived: false, legit: false, exact: false },
 		// Search panel (1.19.0): criteria chosen (pills), third party, tag, period, panel, deep search
 		chips: [],
 		soc: null,
 		tag: '',
 		period: '',
+		// Period « custom » (1.178.0): its first and last days, YYYY-MM-DD, each one optional
+		dfrom: '',
+		dto: '',
 		sx: { open: false, active: -1, opts: [], sug: null, sugSeq: 0, text: '', timer: 0 },
 		deep: null,
 		// Meilisearch (1.20.0): state given by the last list, crops of the text per row
@@ -752,21 +755,47 @@
 	}
 	/** The words, pills, filters, thirdparty, tag and period of the search shown: what a view keeps */
 	function currentSearch() {
-		return { q: S.q, chips: S.chips.map(c => ({ op: c.op, v: c.v, label: c.label })), filters: { unread: !!S.filters.unread, flagged: !!S.filters.flagged, attachment: !!S.filters.attachment, mine: !!S.filters.mine },
-			soc: S.soc ? { id: S.soc.id, name: S.soc.name } : null, tag: S.tag || '', period: S.period || '' };
+		const custom = S.period === 'custom';
+		return { q: S.q, chips: S.chips.map(c => ({ op: c.op, v: c.v, label: c.label })),
+			filters: { unread: !!S.filters.unread, flagged: !!S.filters.flagged, attachment: !!S.filters.attachment, mine: !!S.filters.mine, exact: !!S.filters.exact },
+			soc: S.soc ? { id: S.soc.id, name: S.soc.name } : null, tag: S.tag || '', period: S.period || '', dfrom: custom ? S.dfrom : '', dto: custom ? S.dto : '' };
 	}
 	function sameSearch(a, b) {
-		const norm = s => JSON.stringify([s.q || '', (s.chips || []).map(c => c.op + ':' + c.v), s.filters || {}, s.soc ? s.soc.id : 0, s.tag || '', s.period || '']);
+		const norm = s => JSON.stringify([s.q || '', (s.chips || []).map(c => c.op + ':' + c.v), Object.assign({ exact: false }, s.filters || {}), s.soc ? s.soc.id : 0, s.tag || '', s.period || '', s.dfrom || '', s.dto || '']);
 		return norm(a) === norm(b);
+	}
+	function isoDay(d) {
+		return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+	}
+	/** First and last days of a custom period, in order (the two typed upside down still search between them) */
+	function customDays(s) {
+		const a = s.dfrom || '';
+		const b = s.dto || '';
+		return a && b && a > b ? [b, a] : [a, b];
+	}
+	/** A period really asked: a custom one needs one of its days at least */
+	function periodOn(s) {
+		return !!s.period && (s.period !== 'custom' || !!(s.dfrom || s.dto));
 	}
 	/** Pills and period written as the search writes them (sxExtra), from a kept search */
 	function extraOf(s) {
 		const out = (s.chips || []).map(c => c.op + ':"' + String(c.v).replace(/"/g, '') + '"');
-		if (s.period) {
+		if (s.period === 'custom') {
+			const [a, b] = customDays(s);
+			if (a) {
+				out.push('after:' + a);
+			}
+			if (b) {
+				// before: keeps the mails before that day: the day after the last one, so that the last one is in
+				const d = new Date(b + 'T00:00:00');
+				d.setDate(d.getDate() + 1);
+				out.push('before:' + isoDay(d));
+			}
+		} else if (s.period) {
 			const d = new Date();
 			d.setHours(0, 0, 0, 0);
 			d.setDate(d.getDate() - ({ today: 0, d7: 7, d30: 30, d365: 365 }[s.period] || 0));
-			out.push('after:' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+			out.push('after:' + isoDay(d));
 		}
 		return out.join(' ');
 	}
@@ -777,7 +806,7 @@
 		const asked = S.vviews.filter(v => v.show_count && !v.hidden).slice(0, 20);
 		for (const v of asked) {
 			const q = { scope: 'all', q: v.search.q, sort: 'date:desc', cursor: '', limit: 1, threads: 0, unread: 1, vcount: 1 };
-			['flagged', 'attachment', 'mine'].forEach(k => {
+			['flagged', 'attachment', 'mine', 'exact'].forEach(k => {
 				if (v.search.filters[k]) {
 					q[k] = 1;
 				}
@@ -825,6 +854,8 @@
 		S.soc = s.soc;
 		S.tag = s.tag || '';
 		S.period = s.period || '';
+		S.dfrom = s.dfrom || '';
+		S.dto = s.dto || '';
 		S.view = '';
 		S.viewBox = 0;
 		S.scope = 'all';
@@ -870,6 +901,8 @@
 		S.soc = null;
 		S.tag = '';
 		S.period = '';
+		S.dfrom = '';
+		S.dto = '';
 		renderFilters();
 		sxRenderChips();
 		$$('[data-vview]', S.el).forEach(r => {
@@ -2624,7 +2657,7 @@
 	}
 
 	function hasFilter() {
-		return S.q !== '' || Object.values(S.filters).some(Boolean) || S.chips.length > 0 || !!S.soc || S.tag !== '' || S.period !== '';
+		return S.q !== '' || Object.values(S.filters).some(Boolean) || S.chips.length > 0 || !!S.soc || S.tag !== '' || periodOn(S);
 	}
 
 	function emptyList() {
@@ -2680,6 +2713,8 @@
 		S.soc = null;
 		S.tag = '';
 		S.period = '';
+		S.dfrom = '';
+		S.dto = '';
 		S.sx.text = '';
 		stopDeep(true);
 		$('.ibx-js-search', S.el).value = '';
@@ -2816,14 +2851,7 @@
 
 	/** Criteria of the panel as operators in English, sent beside the typed text (qx) */
 	function sxExtra() {
-		const out = S.chips.map(c => c.op + ':"' + String(c.v).replace(/"/g, '') + '"');
-		if (S.period) {
-			const d = new Date();
-			d.setHours(0, 0, 0, 0);
-			d.setDate(d.getDate() - ({ today: 0, d7: 7, d30: 30, d365: 365 }[S.period] || 0));
-			out.push('after:' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
-		}
-		return out.join(' ');
+		return extraOf(S);
 	}
 
 	function deepKey() {
@@ -2917,16 +2945,18 @@
 				S.soc = null;
 			} });
 		}
-		const names = { unread: 'InboxFilterUnread', flagged: 'InboxFilterFlagged', attachment: 'InboxFilterAttachment', mine: 'InboxFilterMine', archived: 'InboxFilterMineArchived', legit: 'InboxFilterLegit' };
+		const names = { unread: 'InboxFilterUnread', flagged: 'InboxFilterFlagged', attachment: 'InboxFilterAttachment', mine: 'InboxFilterMine', archived: 'InboxFilterMineArchived', legit: 'InboxFilterLegit', exact: 'InboxFilterExact' };
 		Object.keys(names).filter(k => S.filters[k]).forEach(k => chips.push({ html: th(names[k]), rm: () => {
 			S.filters[k] = false;
 			if (k === 'mine') {
 				S.filters.archived = false;
 			}
 		} }));
-		if (S.period) {
-			chips.push({ html: th('InboxSxPeriodPill', t('InboxSxPeriod_' + S.period)), rm: () => {
+		if (periodOn(S)) {
+			chips.push({ html: S.period === 'custom' ? esc(customLabel()) : th('InboxSxPeriodPill', t('InboxSxPeriod_' + S.period)), rm: () => {
 				S.period = '';
+				S.dfrom = '';
+				S.dto = '';
 			} });
 		}
 		if (S.tag) {
@@ -2948,6 +2978,13 @@
 			$('.ibx-js-search', S.el).focus();
 		}));
 		$('.ibx-js-sxkbd', S.el).hidden = S.sx.open || chips.length > 0 || S.q !== '' || isPhone();
+	}
+
+	/** A custom period in words: « From 01/07/2025 to 31/07/2025 », « Since... », « Until... » */
+	function customLabel() {
+		const [a, b] = customDays(S);
+		const day = v => new Date(v + 'T00:00:00').toLocaleDateString(locale());
+		return a && b ? t('InboxSxPeriodRange', day(a), day(b)) : (a ? t('InboxSxPeriodSince', day(a)) : t('InboxSxPeriodUntil', day(b)));
 	}
 
 	/** A criterion changed: pills, panel, list */
@@ -3333,8 +3370,13 @@
 		h += '<div class="ibx-sx__sec"><p class="ibx-sx__label">' + th('InboxSxFilters') + '</p><div class="ibx-sx__filters">'
 			+ tb('unread', 'unread', 'InboxFilterUnread') + tb('flagged', 'star', 'InboxFilterFlagged') + tb('attachment', 'attachment', 'InboxFilterAttachment') + tb('mine', 'user-circle', 'InboxFilterMine')
 			+ (S.filters.mine && S.scope !== 'folder' ? tb('archived', 'archive', 'InboxFilterMineArchived') : '')
-			+ '<label class="ibx-sx__field">' + th('InboxSxPeriod') + ' <select class="ibx-sx__select' + (S.period ? ' is-set' : '') + '" data-sxsel="period"><option value="">' + th('InboxSxPeriodAll') + '</option>'
-			+ ['today', 'd7', 'd30', 'd365'].map(p => '<option value="' + p + '"' + (S.period === p ? ' selected' : '') + '>' + th('InboxSxPeriod_' + p) + '</option>').join('') + '</select></label>'
+			// Words as typed (1.178.0): only where the fast search tolerates typos, the other searches are already exact
+			+ (ftCovered().length || S.filters.exact ? tb('exact', 'exact-words', 'InboxFilterExact') : '')
+			+ '<label class="ibx-sx__field">' + th('InboxSxPeriod') + ' <select class="ibx-sx__select' + (periodOn(S) ? ' is-set' : '') + '" data-sxsel="period"><option value="">' + th('InboxSxPeriodAll') + '</option>'
+			+ ['today', 'd7', 'd30', 'd365', 'custom'].map(p => '<option value="' + p + '"' + (S.period === p ? ' selected' : '') + '>' + th('InboxSxPeriod_' + p) + '</option>').join('') + '</select></label>'
+			// Custom period (1.178.0): its first and last days, either one may stay empty
+			+ (S.period === 'custom' ? '<span class="ibx-sx__dates"><label class="ibx-sx__field">' + th('InboxSxDateFrom') + ' <input type="date" class="ibx-sx__select ibx-sx__date' + (S.dfrom ? ' is-set' : '') + '" data-sxdate="dfrom" value="' + esc(S.dfrom) + '"></label>'
+				+ '<label class="ibx-sx__field">' + th('InboxSxDateTo') + ' <input type="date" class="ibx-sx__select ibx-sx__date' + (S.dto ? ' is-set' : '') + '" data-sxdate="dto" value="' + esc(S.dto) + '"></label></span>' : '')
 			+ (tags.length ? '<label class="ibx-sx__field">' + th('InboxSxTagLabel') + ' <select class="ibx-sx__select' + (S.tag ? ' is-set' : '') + '" data-sxsel="tag"><option value="">' + th('InboxSxPeriodAll') + '</option>'
 				+ tags.map(d => '<option value="' + esc(d.keyword) + '"' + (S.tag.toLowerCase() === d.keyword.toLowerCase() ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select></label>' : '')
 			+ '</div></div>';
@@ -3342,7 +3384,7 @@
 		// Text of the mails: already in Meilisearch for the mailboxes indexed, deep search for the others
 		const words = sxWords();
 		const covered = ftCovered().map(id => accountById(id)).filter(Boolean).map(accountName);
-		const notes = (covered.length ? '<p class="ibx-sx__note">' + ic('check') + '<span>' + th('InboxSxTextIncluded', covered.join(', ')) + '</span></p>' : '')
+		const notes = (covered.length ? '<p class="ibx-sx__note">' + ic('check') + '<span>' + th(S.filters.exact ? 'InboxSxTextIncludedExact' : 'InboxSxTextIncluded', covered.join(', ')) + '</span></p>' : '')
 			+ (S.ft && S.ft.error ? '<p class="ibx-sx__note ibx-sx__note--warn">' + ic('warning') + '<span>' + th('InboxSxFastDown') + '</span></p>' : '');
 		if (words.length && notes && !canDeep()) {
 			h += '<div class="ibx-sx__sec"><p class="ibx-sx__label">' + th('InboxSxText') + '</p>' + notes + '</div>';
@@ -3698,9 +3740,29 @@
 		});
 		panel.addEventListener('change', e => {
 			const sel = e.target.closest('[data-sxsel]');
+			const date = e.target.closest('[data-sxdate]');
 			if (sel) {
 				S[sel.dataset.sxsel] = sel.value;
+				if (sel.dataset.sxsel === 'period' && sel.value === 'custom') {
+					sxChanged();
+					// The first day asked at once (it gets the focus once the panel is drawn again)
+					const first = $('[data-sxdate="dfrom"]', panel);
+					if (first) {
+						first.focus();
+					}
+					return;
+				}
 				sxChanged();
+			} else if (date) {
+				// A day typed: the panel is not drawn again (the field keeps the focus while the year is typed)
+				S[date.dataset.sxdate] = /^\d{4}-\d{2}-\d{2}$/.test(date.value) ? date.value : '';
+				date.classList.toggle('is-set', S[date.dataset.sxdate] !== '');
+				$('[data-sxsel="period"]', panel).classList.toggle('is-set', periodOn(S));
+				if (S.deep && S.deep.key !== deepKey()) {
+					stopDeep(true);
+				}
+				sxRenderChips();
+				loadList();
 			}
 		});
 		$('.ibx-js-sxclose', el).addEventListener('click', e => {

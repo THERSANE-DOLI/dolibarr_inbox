@@ -220,8 +220,8 @@ function inboxListQuery()
 	$sort = explode(':', (string) inboxAjaxParam('sort', 'alphanohtml'));
 	$query['sort'] = $sort[0] ?? 'date';
 	$query['dir'] = ($sort[1] ?? 'desc') === 'asc' ? 'asc' : 'desc';
-	// legit (1.142.0): the junk probably legitimate (known sender, authenticated)
-	foreach (array('unread', 'flagged', 'attachment', 'legit') as $f) {
+	// legit (1.142.0): the junk probably legitimate (known sender, authenticated); exact (1.178.0): the words as typed
+	foreach (array('unread', 'flagged', 'attachment', 'legit', 'exact') as $f) {
 		if ((int) inboxAjaxParam($f, 'int') === 1) {
 			$query[$f] = true;
 		}
@@ -278,7 +278,7 @@ function inboxListFulltext(array &$query, array $accounts)
 		return $out;
 	}
 	$ft = new InboxFulltext($db);
-	$res = $ft->search($accounts, $query['words']);
+	$res = $ft->search($accounts, $query['words'], !empty($query['exact']));
 	$out['ready'] = $res['ready'];
 	$out['error'] = $res['error'];
 	if ($res['ids']) {

@@ -303,12 +303,13 @@ class InboxMeili
 	/**
 	 * One search in several indexes, results merged by relevance
 	 *
-	 * @param string[] $uids  Indexes (only those of the mailboxes the user may read)
-	 * @param string   $q     Words
-	 * @param int      $limit Hits
+	 * @param string[] $uids     Indexes (only those of the mailboxes the user may read)
+	 * @param string   $q        Words
+	 * @param int      $limit    Hits
+	 * @param string   $matching Matching strategy of Meilisearch (last, all, frequency), '' for its default
 	 * @return array<int,array{id:int,index:string,crop:string}>|null Most relevant first
 	 */
-	public function federatedSearch(array $uids, $q, $limit = 1000)
+	public function federatedSearch(array $uids, $q, $limit = 1000, $matching = '')
 	{
 		if (!$uids) {
 			return array();
@@ -320,6 +321,9 @@ class InboxMeili
 				'attributesToCrop' => array('text'), 'cropLength' => 24, 'attributesToHighlight' => array('text'),
 				'highlightPreTag' => self::MARK_START, 'highlightPostTag' => self::MARK_END,
 			);
+			if (in_array($matching, array('last', 'all', 'frequency'), true)) {
+				$queries[count($queries) - 1]['matchingStrategy'] = $matching;
+			}
 		}
 		$res = $this->call('POST', '/multi-search', array('federation' => array('limit' => (int) $limit), 'queries' => $queries));
 		if (!is_array($res)) {

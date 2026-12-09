@@ -104,7 +104,7 @@ class InboxViewShareTest extends InboxTestCase
 		$this->assertSame('#c2410c', $mine['color']);
 		$this->assertSame(array(12, 15), $mine['accounts']);
 		$this->assertSame(array('from'), array_column($mine['search']['chips'], 'op'), 'unknown operator dropped');
-		$this->assertSame(array('unread' => true, 'flagged' => false, 'attachment' => false, 'mine' => false), $mine['search']['filters']);
+		$this->assertSame(array('unread' => true, 'flagged' => false, 'attachment' => false, 'mine' => false, 'exact' => false), $mine['search']['filters']);
 		$this->assertSame(array('user:'.$bob->id, 'group:'.$group), array_map(function ($s) {
 			return $s['kind'].':'.$s['id'];
 		}, $mine['shares']));

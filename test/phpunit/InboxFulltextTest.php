@@ -226,6 +226,11 @@ class InboxFulltextTest extends InboxTestCase
 		$this->assertContains($id, $ft->search(array((int) $a->id), array('zircofane'))['ids'], 'a typo tolerated');
 		$this->assertContains($id, $ft->search(array((int) $a->id), array('coulees'))['ids'], 'accents tolerated');
 		$this->assertContains($id, $ft->search(array((int) $a->id), array('quartzite'))['ids'], 'name of an attachment');
+		// Exact words (1.178.0): no typo, every word needed; case and accents still ignored
+		$this->assertContains($id, $ft->search(array((int) $a->id), array('Zircophane'), true)['ids'], 'exact: the word as typed');
+		$this->assertNotContains($id, $ft->search(array((int) $a->id), array('zircofane'), true)['ids'], 'exact: a typo is not tolerated');
+		$this->assertNotContains($id, $ft->search(array((int) $a->id), array('zircophane', 'qwxzyv'), true)['ids'], 'exact: every word needed');
+		$this->assertContains($id, $ft->search(array((int) $a->id), array('coulees'), true)['ids'], 'exact: accents ignored');
 		$this->assertSame(array(), $ft->search(array((int) $a->id + 100000), array('zircophane'))['ids'], 'a mailbox not indexed: its index is never asked');
 
 		// List: rows of Meilisearch first, read again through the index (another mailbox never listed)

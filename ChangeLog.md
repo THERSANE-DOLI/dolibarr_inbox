@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: the search panel takes specific dates and can ask for the exact words :   1.178.0
+  - Period « Specific dates... »: a first and a last day, either one optional, kept by the saved views.
+  - filter « Exact words » where the fast search tolerates typos: whole words as typed, all of them.
+
 - NEW: the AI help corrects the spelling in one click, from its own mode « Correct » or the key F7 :   1.177.0
   - modes Write, Correct, Rephrase, Translate: a click on Correct runs it at once, on the selection else the whole text.
   - the words corrected are highlighted in the proposal; nothing to correct says so, without a button to replace.

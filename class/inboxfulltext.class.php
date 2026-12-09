@@ -457,9 +457,10 @@ class InboxFulltext
 	 *
 	 * @param int[]    $accountIds Mailboxes of the search
 	 * @param string[] $words      Words
+	 * @param bool     $exact      Every word as typed (1.178.0): no typo, no prefix, all of them; case and accents ignored
 	 * @return array{ids:int[],crops:array<int,string>,accounts:int[],ready:int[],error:bool}
 	 */
-	public function search(array $accountIds, array $words)
+	public function search(array $accountIds, array $words, $exact = false)
 	{
 		$out = array('ids' => array(), 'crops' => array(), 'accounts' => array(), 'ready' => array(), 'error' => false);
 		$words = array_values(array_filter(array_map('strval', $words), function ($w) {
@@ -481,7 +482,11 @@ class InboxFulltext
 		}
 		$client = $this->client();
 		$client->timeout = 5;
-		$hits = $client->federatedSearch($uids, implode(' ', $words), 1000);
+		// Exact: each word a phrase of Meilisearch (« CF2207-01462 » keeps its parts side by side), and every one needed
+		$q = $exact ? implode(' ', array_map(function ($w) {
+			return '"'.str_replace('"', ' ', $w).'"';
+		}, $words)) : implode(' ', $words);
+		$hits = $client->federatedSearch($uids, $q, 1000, $exact ? 'all' : '');
 		if ($hits === null) {
 			dol_syslog(__METHOD__.' Meilisearch: '.$client->error, LOG_WARNING);
 			$out['error'] = true;
