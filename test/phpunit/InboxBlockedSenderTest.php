@@ -303,6 +303,27 @@ class InboxBlockedSenderTest extends InboxImapTestCase
 		$st = $b->states();
 		$this->assertSame('ok', $st[array_search((int) $a->id, array_column($st, 'id'))]['state']);
 
+		// Script of an older generator (1.174.3): written again by the scheduled job, the rules kept, never when changed
+		// outside inbox
+		$old = preg_replace('/^# inbox-rules v1 g\d+:/', '# inbox-rules v1:', $text);
+		$this->assertSame(1, InboxRules::read($old)['generator']);
+		$this->assertFalse(InboxRules::read($old)['edited'], 'the first line is outside the sum');
+		$error = '';
+		$session = InboxConnectorFactory::forAccount($this->db, $a, $error)->sieveSession($error);
+		$this->assertTrue($session->putScript('inbox', $old), $session->error);
+		$session->close();
+		$this->db->query("UPDATE ".$p."inbox_account SET blocked_hash = 'old' WHERE rowid = ".((int) $a->id));
+		$b->applyAll(microtime(true) + 20);
+		$again = (string) $rules->scriptText($a, 'inbox');
+		$this->assertSame(InboxRules::GENERATOR, InboxRules::read($again)['generator'], 'written again');
+		$this->assertStringContainsString('"client@example.invalid"', $again);
+		// The screen of the rules does it too (protected mailbox, not seen by the scheduled job)
+		$session = InboxConnectorFactory::forAccount($this->db, $a, $error)->sieveSession($error);
+		$this->assertTrue($session->putScript('inbox', $old), $session->error);
+		$session->close();
+		$this->assertSame('ok', $rules->load($a)['state']);
+		$this->assertSame(InboxRules::GENERATOR, InboxRules::read((string) $rules->scriptText($a, 'inbox'))['generator'], 'written again by load()');
+
 		// Synchronisation: a new mail of the inbox from the blocked sender goes to the junk (the test appends it
 		// with IMAP, Sieve does not run)
 		$this->append('INBOX', 'blk1');

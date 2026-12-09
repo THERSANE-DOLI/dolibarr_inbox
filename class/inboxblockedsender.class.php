@@ -204,7 +204,8 @@ class InboxBlockedSender
 	}
 
 	/**
-	 * Fingerprint of the list as written in the Sieve block (empty list or list turned off: the same)
+	 * Fingerprint of the list as written in the Sieve block (empty list or list turned off: the same), and of the generator
+	 * of the script
 	 *
 	 * @return string
 	 */
@@ -216,7 +217,11 @@ class InboxBlockedSender
 		sort($a);
 		sort($d);
 
-		return sha1((string) json_encode(array($a, $d)));
+		// With the generator of the script (1.174.3): a new one makes every mailbox « to write again » for the
+		// scheduled job (applyAll), which writes again the scripts of an older generator
+		require_once __DIR__.'/inboxrules.class.php';
+
+		return sha1((string) json_encode(array($a, $d)).'|g'.InboxRules::GENERATOR);
 	}
 
 	/**

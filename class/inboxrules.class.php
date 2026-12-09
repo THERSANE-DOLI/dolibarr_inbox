@@ -39,6 +39,14 @@ class InboxRules
 	const SCRIPT = 'inbox';
 	const PREVIOUS = 'inbox-prev';
 
+	/**
+	 * Version of the generator of the script (1.174.3), written in its first line. Raised when script() writes another
+	 * Sieve for the same rules (a fix): the scheduled job writes the scripts of an older generator again
+	 * (applyBlocked()), the screen of the rules those of the protected mailboxes (load()). 1 = no mark (before),
+	 * 2 = names of the folders in UTF-8 (1.174.2).
+	 */
+	const GENERATOR = 2;
+
 	/** First line of the block of the blocked senders (1.85.0), followed by the fingerprint of the list */
 	const BLOCKED_MARK = '# Blocked senders of inbox (generated, never a rule):';
 
@@ -301,7 +309,7 @@ class InboxRules
 		}
 		$sieve = ($req ? 'require '.self::ql(array_keys($req)).";\r\n" : '').$body;
 		$data = base64_encode((string) json_encode(array('rules' => array_values($rules), 'away' => $away, 'include' => $include), JSON_UNESCAPED_UNICODE));
-		$head = "# inbox-rules v1: made by inbox for Dolibarr, change these rules in inbox\r\n"
+		$head = "# inbox-rules v1 g".self::GENERATOR.": made by inbox for Dolibarr, change these rules in inbox\r\n"
 			.'# data: '.$data."\r\n"
 			.'# saved: '.((int) ($meta['saved'] ?? 0)).' '.base64_encode((string) ($meta['by'] ?? ''))."\r\n";
 
@@ -312,26 +320,28 @@ class InboxRules
 	 * What inbox wrote in a script
 	 *
 	 * @param string|null $script Content
-	 * @return array{rules:array<int,array<string,mixed>>,away:array<string,mixed>,include:string,saved:int,by:string,blocked:string,edited:bool}|null null when it is not a script of inbox
+	 * @return array{rules:array<int,array<string,mixed>>,away:array<string,mixed>,include:string,saved:int,by:string,generator:int,blocked:string,edited:bool}|null null when it is not a script of inbox
 	 */
 	public static function read($script)
 	{
 		$script = str_replace("\r\n", "\n", (string) $script);
-		if (!preg_match('/^# inbox-rules v1[^\n]*\n# data: ([A-Za-z0-9+\/=]*)\n# saved: (\d+) ([A-Za-z0-9+\/=]*)\n# sum: ([0-9a-f]{40})\n/', $script, $m)) {
+		if (!preg_match('/^# inbox-rules v1(?: g(\d+))?[^\n]*\n# data: ([A-Za-z0-9+\/=]*)\n# saved: (\d+) ([A-Za-z0-9+\/=]*)\n# sum: ([0-9a-f]{40})\n/', $script, $m)) {
 			return null;
 		}
-		$data = json_decode((string) base64_decode($m[1], true), true);
+		$data = json_decode((string) base64_decode($m[2], true), true);
 		if (!is_array($data)) {
 			return null;
 		}
 		$sieve = str_replace("\n", "\r\n", substr($script, strlen($m[0])));
 
 		return array('rules' => (array) ($data['rules'] ?? array()), 'away' => array_merge(self::defaultAway(), (array) ($data['away'] ?? array())),
-			'include' => (string) ($data['include'] ?? ''), 'saved' => (int) $m[2], 'by' => (string) base64_decode($m[3]),
+			'include' => (string) ($data['include'] ?? ''), 'saved' => (int) $m[3], 'by' => (string) base64_decode($m[4]),
+			// Generator of the script (1 for the scripts written before the mark)
+			'generator' => max(1, (int) $m[1]),
 			// Fingerprint of the list of the blocked senders written in the block (1.85.0), '' when none
 			'blocked' => preg_match('/^'.preg_quote(self::BLOCKED_MARK, '/').' ([0-9a-f]*)\r?$/m', $sieve, $bm) ? $bm[1] : '',
 			// A change made outside inbox (another tool, by hand)
-			'edited' => sha1($sieve) !== $m[4]);
+			'edited' => sha1($sieve) !== $m[5]);
 	}
 
 	// ---------- Checks ----------
@@ -546,6 +556,7 @@ class InboxRules
 				$hasPrev = $hasPrev || $x['name'] === self::PREVIOUS;
 				$hasInbox = $hasInbox || $x['name'] === self::SCRIPT;
 			}
+			$old = false;
 			$out = array('state' => 'ok', 'rules' => array(), 'away' => self::defaultAway(), 'include' => '', 'foreign' => '', 'saved' => 0, 'by' => '',
 				'previous' => $hasPrev, 'extensions' => $s->extensions);
 			if ($hasInbox) {
@@ -556,6 +567,7 @@ class InboxRules
 				} else {
 					$out = array_merge($out, array_intersect_key($model, array_flip(array('rules', 'away', 'include', 'saved', 'by'))));
 					$out['state'] = $model['edited'] ? 'edited' : 'ok';
+					$old = !$model['edited'] && $model['generator'] < self::GENERATOR && $active === self::SCRIPT;
 				}
 			}
 			if ($active !== '' && $active !== self::SCRIPT) {
@@ -566,10 +578,22 @@ class InboxRules
 				}
 			}
 
-			return $out;
 		} finally {
 			$s->close();
 		}
+		// Script of an older generator (1.174.3): written again now, the rules as they are. The scheduled job does it for
+		// the other mailboxes; a protected one needs its password, here in the session that opens its rules.
+		if ($old) {
+			$state = $this->applyBlocked($account);
+			if ($state === InboxBlockedSender::STATE_OK) {
+				(new InboxBlockedSender($this->db))->saveState((int) $account->id, (string) $this->blockedFor($account)['hash'], $state, '');
+
+				return $this->load($account);
+			}
+			dol_syslog(__METHOD__.' script of generator < '.self::GENERATOR.' not written again: '.$this->error, LOG_WARNING);
+		}
+
+		return $out;
 	}
 
 	/**
@@ -686,7 +710,7 @@ class InboxRules
 
 	/**
 	 * Write the block of the blocked senders in the script of a mailbox, its rules and out of office kept as they are
-	 * (scheduled job, 1.85.0). Never a script changed by another tool nor a script of another tool still active:
+	 * (scheduled job, 1.85.0); also a script of an older generator (GENERATOR, 1.174.3). Never a script changed by another tool nor a script of another tool still active:
 	 * they are left as they are (the synchronisation puts the mails away instead). No journal line, no previous
 	 * version: the rules of the user did not change.
 	 *
@@ -730,7 +754,8 @@ class InboxRules
 				return InboxBlockedSender::STATE_FOREIGN;
 			}
 			$none = !$blocked['addresses'] && !$blocked['domains'];
-			if ($model && ($model['blocked'] === $blocked['hash'] || ($none && $model['blocked'] === ''))) {
+			// Nothing to write: the block is the one of the list and the script comes from the current generator
+			if ($model && $model['generator'] >= self::GENERATOR && ($model['blocked'] === $blocked['hash'] || ($none && $model['blocked'] === ''))) {
 				return InboxBlockedSender::STATE_OK;
 			}
 			if (!$model && $none) {

@@ -113,13 +113,14 @@ class InboxRulesTest extends InboxImapTestCase
 		// fileinto takes the UTF-8 name, the index holds the IMAP path in modified UTF-7
 		$utf7 = array(array('name' => 'u', 'on' => 1, 'all' => 1, 'conds' => array(array('f' => 'from', 'op' => 'is', 'v' => 'notifications@github.com')),
 			'acts' => array(array('a' => 'move', 'v' => 'INBOX.Dolistore &- Dolibarr.GITHUB'), array('a' => 'move', 'v' => 'INBOX.&AMk-t&AOk-')), 'stop' => 0));
-		$script = InboxRules::script($utf7, InboxRules::defaultAway(), array('INBOX.Dolistore &- Dolibarr.GITHUB' => 1), 'Trash', $ext, '', array());
-		$this->assertStringContainsString('fileinto "INBOX.Dolistore & Dolibarr.GITHUB";', $script, 'known folder: its UTF-8 name, no :create');
-		$this->assertStringContainsString('fileinto :create "INBOX.Été";', $script);
+		$named = InboxRules::script($utf7, InboxRules::defaultAway(), array('INBOX.Dolistore &- Dolibarr.GITHUB' => 1), 'Trash', $ext, '', array());
+		$this->assertStringContainsString('fileinto "INBOX.Dolistore & Dolibarr.GITHUB";', $named, 'known folder: its UTF-8 name, no :create');
+		$this->assertStringContainsString('fileinto :create "INBOX.Été";', $named);
 		$this->assertStringContainsString('include :personal "ancien";', $script);
 		$this->assertLessThan(strpos($script, '# rule:'), strpos($script, 'vacation'), 'out of office first');
 
 		$back = InboxRules::read($script);
+		$this->assertSame(InboxRules::GENERATOR, $back['generator'], 'generator in the first line');
 		$this->assertNotNull($back);
 		$this->assertFalse($back['edited']);
 		$this->assertSame($rules, $back['rules']);

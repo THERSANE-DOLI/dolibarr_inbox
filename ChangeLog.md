@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: the rules written on the mail server are written again on their own after a fix of Inbox :   1.174.3
+  - the scheduled job writes again the rules of every mailbox, as they are (no need to save them again);
+    a protected mailbox when its rules are opened. Never rules changed outside Inbox.
+
 - FIX: a rule that puts mails in a folder whose name holds « & » or an accent works again when they arrive :   1.174.2
   - the server got the IMAP name (« Dolistore &- Dolibarr »), not the real one: the mail stayed in the inbox.
   - save the rules once to write them again; the list of folders of a rule shows « & » and accents.
