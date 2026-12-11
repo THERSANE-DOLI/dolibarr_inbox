@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: the OAuth service of a mailbox is chosen in a list of the services of Dolibarr :   1.178.1
+  - the field asked for the technical key (MICROSOFT3-MyCompany), refused when typed otherwise; the help gave a wrong example.
+  - a service saved and since removed from Dolibarr stays shown, so that the mailbox is not changed by a save.
+
 - NEW: the search panel takes specific dates and can ask for the exact words :   1.178.0
   - Period « Specific dates... »: a first and a last day, either one optional, kept by the saved views.
   - filter « Exact words » where the fast search tolerates typos: whole words as typed, all of them.

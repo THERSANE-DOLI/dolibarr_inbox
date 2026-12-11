@@ -1281,7 +1281,10 @@
 			+ '<input class="ibx-field ibx-field--narrow" name="imap_port" type="number" min="1" max="65535" inputmode="numeric" aria-label="' + th('InboxImapPort') + '" value="' + esc(a.imap_port) + '">'
 			+ '<select class="ibx-field ibx-field--medium" name="imap_encryption" aria-label="' + th('InboxEncryption') + '">' + enc.map(([v, l]) => '<option value="' + v + '"' + (v === a.imap_encryption ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></div></div>';
 		const authRows = field('imap_auth_mode', t('InboxImapAuthMode'), a.imap_auth_mode, { options: [['login', t('InboxAuthLogin')], ['master', t('InboxAuthMaster')], ['oauth', t('InboxAuthOAuth')]], cls: 'ibx-field--medium' })
-			+ field('oauth_service', t('InboxOAuthService'), a.oauth_service, { hidden: a.imap_auth_mode !== 'oauth', help: t('InboxOAuthServiceHelp'), cls: 'ibx-field--medium' })
+			// Pick list of the services of Setup > OAuth (1.178.1): their key (MICROSOFT3-MyCompany) was typed by hand before,
+			// filled once the list is read; the saved service stays chosen even when it is gone from Dolibarr
+			+ field('oauth_service', t('InboxOAuthService'), a.oauth_service || '', { hidden: a.imap_auth_mode !== 'oauth', help: t('InboxOAuthServiceHelp'), cls: 'ibx-field--medium',
+				options: [['', t('InboxOAuthServiceChoose')]].concat(a.oauth_service ? [[a.oauth_service, a.oauth_service]] : []) })
 			+ field('imap_login', t('InboxImapLogin'), a.imap_login, { placeholder: t('InboxLoginDefault'), autocomplete: 'off', cls: 'ibx-field--medium', hidden: a.imap_auth_mode === 'master' })
 			+ (prot ? '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxPassword') + '</span><div><div>' + ic('lock') + ' ' + th('InboxProtectPasswordOn') + '</div>'
 				+ '<a class="ibx-btn ibx-btn--sm" href="#/settings/accounts/' + a.id + '/protection">' + ic('key') + ' ' + th('InboxProtectManage') + '</a></div></div>'
@@ -1369,6 +1372,15 @@
 				});
 			});
 		}
+		// Services of Setup > OAuth, read once per form (the tab Server is for the administrators of the mailboxes)
+		const oauthSelect = form.elements.oauth_service;
+		const oauthFill = list => {
+			const current = oauthSelect.value;
+			const known = list.some(s => s.key === current);
+			oauthSelect.innerHTML = I.html`<option value="">${t(list.length ? 'InboxOAuthServiceChoose' : 'InboxOAuthServiceNone')}</option>${list.map(s => I.html`<option value="${s.key}">${s.label}</option>`)}${current && !known ? I.html`<option value="${current}">${current}</option>` : ''}`.toString();
+			oauthSelect.value = current;
+		};
+		api('account', 'oauthservices', {}).then(r => oauthFill(r.services || [])).catch(() => {});
 		// Fields that depend on others
 		const sync = () => {
 			const v = formValues(form);
@@ -1601,6 +1613,10 @@
 			const set = (name, value) => {
 				const el = form.elements[name];
 				if (el && value !== undefined && value !== null) {
+					// A service found before the pick list was read: added, so that it stays chosen
+					if (el.tagName === 'SELECT' && value !== '' && ![...el.options].some(o => o.value === String(value))) {
+						el.add(new Option(String(value), String(value)));
+					}
 					el.value = String(value);
 				}
 			};

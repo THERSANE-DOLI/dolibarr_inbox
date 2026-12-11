@@ -270,6 +270,18 @@ switch ($action) {
 		inboxAjaxReply(array('discover' => $finder->discover($email)));
 		// no break
 
+	case 'oauthservices':
+		// Services of Setup > OAuth of the core, for the pick list of the form: their key is not the label the setup
+		// shows (MICROSOFT3-MyCompany for « MyCompany (Microsoft Exchange Online) »), never to be typed by hand
+		inboxAjaxNeedAdmin();
+		dol_include_once('/inbox/class/inboxoauth.class.php');
+		$out = array();
+		foreach (InboxOAuth::listServices() as $key => $label) {
+			$out[] = array('key' => (string) $key, 'label' => (string) $label);
+		}
+		inboxAjaxReply(array('services' => $out));
+		// no break
+
 	case 'status':
 		inboxAjaxNeedAdmin();
 		$account = inboxAjaxManagedAccount((int) inboxAjaxParam('id', 'int'), true);
