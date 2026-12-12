@@ -21,6 +21,8 @@
  * \brief   Antivirus of the attachments received, verdict kept by content
  */
 
+require_once __DIR__.'/inboxsafe.class.php';
+
 /**
  * Uses the antivirus of Dolibarr (Setup > Security > Antivirus, class AntiVir): no engine of its own.
  * - setting INBOX_AV_SCAN: auto (default, follows MAIN_ANTIVIRUS_UPLOAD_ON), 1 (always), 0 (never);
@@ -169,11 +171,12 @@ class InboxAttachmentScan
 	/**
 	 * Checks made by inbox even without antivirus: PDF with JavaScript, misleading double extension, executables
 	 *
-	 * @param string $content Content
-	 * @param string $name    File name
+	 * @param string $content  Content
+	 * @param string $name     File name
+	 * @param bool   $reversed Its declared name held a character that reverses the display (attachment key « reversed »)
 	 * @return string[] Warnings (keys of the language file)
 	 */
-	public static function warnings($content, $name)
+	public static function warnings($content, $name, $reversed = false)
 	{
 		$out = array();
 		$name = (string) $name;
@@ -181,8 +184,12 @@ class InboxAttachmentScan
 			&& preg_match('/[\n\s]+\/JavaScript[\n\s]+/m', (string) $content)) {
 			$out[] = 'InboxAttPdfJs';
 		}
-		if (preg_match('/\.(pdf|docx?|xlsx?|jpe?g|png|txt|zip)\.[a-z0-9]{2,4}$/i', $name) || preg_match('/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $name)) {
+		if (preg_match('/\.(pdf|docx?|xlsx?|jpe?g|png|txt|zip)\.[a-z0-9]{2,4}$/i', $name)) {
 			$out[] = 'InboxAttDoubleExt';
+		}
+		// A name made to be read backwards: its own warning, explained (the shown name is already the real one)
+		if ($reversed || InboxSafe::hasDirectionOverride($name)) {
+			$out[] = 'InboxAttHiddenChar';
 		}
 		if (self::isExecutable($content, $name)) {
 			$out[] = 'InboxAttExecutable';

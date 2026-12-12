@@ -270,6 +270,7 @@ class InboxMsgParser
 			if ($fileName === '') {
 				$fileName = $this->string($attachment, self::PR_DISPLAY_NAME);
 			}
+			$reversed = InboxSafe::hasDirectionOverride($fileName) ? 1 : 0;
 			$fileName = InboxMimeParser::fileName($fileName);
 
 			$objectName = self::streamName(self::PR_ATTACH_DATA, self::PT_OBJECT);
@@ -297,7 +298,7 @@ class InboxMsgParser
 			$mime = $this->string($attachment, self::PR_ATTACH_MIME_TAG);
 			$cid = trim($this->string($attachment, self::PR_ATTACH_CONTENT_ID), " <>\t");
 			$inline = (((int) ($fixed[self::PR_ATTACH_FLAGS] ?? 0)) & self::ATT_MHTML_REF) || !empty($fixed[self::PR_ATTACHMENT_HIDDEN]) ? 1 : 0;
-			$message->addAttachment($fileName, $content, $mime, $cid, $inline);
+			$message->addAttachment($fileName, $content, $mime, $cid, $inline, 0, $reversed);
 
 			if ($depth < InboxMimeParser::MAX_EMBEDDED_DEPTH) {
 				if (preg_match('/\.eml$/i', $fileName) && InboxMimeParser::isMessage($content)) {

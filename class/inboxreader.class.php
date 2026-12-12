@@ -240,7 +240,7 @@ class InboxReader
 			}
 			$attachments[] = array(
 				'part' => $i, 'name' => $a['name'], 'size' => (int) $a['size'], 'kind' => self::previewKind($a), 'mime' => (string) $a['mime'],
-				'warnings' => InboxAttachmentScan::warnings($a['content'], $a['name']),
+				'warnings' => InboxAttachmentScan::warnings($a['content'], $a['name'], !empty($a['reversed'])),
 			);
 		}
 		$remote = false;

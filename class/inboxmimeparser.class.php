@@ -124,7 +124,10 @@ class InboxMimeParser
 			if (!$isAttachment || $content === '' || strlen($content) > self::MAX_ATTACHMENT_SIZE) {
 				continue;
 			}
-			$name = self::fileName(self::decodeFileName((string) ($part->filename ?: $part->name)));
+			$declared = self::decodeFileName((string) ($part->filename ?: $part->name));
+			$name = self::fileName($declared);
+			// « facture_\u{202E}fdp.exe » shown « facture_exe.pdf »: the character is gone from $name, the warning stays
+			$reversed = InboxSafe::hasDirectionOverride($declared) ? 1 : 0;
 			$mime = (string) $part->content_type;
 			$cid = trim((string) $part->id, " <>\t");
 			if (strtolower($mime) === 'message/rfc822' || (preg_match('/\.eml$/i', $name) && self::isMessage($content))) {
@@ -134,7 +137,7 @@ class InboxMimeParser
 				if ($embedded !== null && $name === 'piece-jointe') {
 					$name = self::fileName(str_replace(array('/', '\\'), '-', $embedded->subject !== '' ? $embedded->subject : 'mail').'.eml');
 				}
-				$message->addAttachment($name, $content, 'message/rfc822');
+				$message->addAttachment($name, $content, 'message/rfc822', '', 0, 0, $reversed);
 				if ($embedded !== null) {
 					$message->addEmbedded($embedded);
 				}
@@ -142,7 +145,7 @@ class InboxMimeParser
 			}
 			if (preg_match('/\.msg$/i', $name) && self::kind($content) === 'ole') {
 				// Outlook mail attached to the mail
-				$message->addAttachment($name, $content, $mime);
+				$message->addAttachment($name, $content, $mime, '', 0, 0, $reversed);
 				if ($depth < self::MAX_EMBEDDED_DEPTH) {
 					require_once __DIR__.'/inboxmsgparser.class.php';
 					$embedded = InboxMsgParser::parse($content, $depth + 1);
@@ -154,7 +157,7 @@ class InboxMimeParser
 			}
 			// Content-ID: pictures of the HTML body (cid:...), shown inline. A Content-ID alone is not enough
 			// (some clients set one on every part): inline only if the body refers to it, decided below
-			$message->addAttachment($name, $content, $mime, $cid, 0);
+			$message->addAttachment($name, $content, $mime, $cid, 0, 0, $reversed);
 		}
 		if (trim($text) === '' && $html !== '') {
 			$text = self::htmlToText($html);

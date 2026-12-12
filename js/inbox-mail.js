@@ -11097,7 +11097,8 @@
 		const warnings = ((v.warnings && v.warnings.length ? v.warnings : a.warnings) || []).concat(a.fraud ? ['InboxAttSpoofedCopy'] : []);
 		if (warnings.length && !(await I.confirmDialog({
 			title: t('InboxAttRiskyTitle'),
-			text: t('InboxAttRiskyText', a.name) + ' ' + warnings.map(w => t(w)).join(', '),
+			text: t('InboxAttRiskyText', a.name) + ' ' + warnings.map(w => t(w)).join(', ')
+				+ (warnings.includes('InboxAttHiddenChar') ? '. ' + t('InboxAttHiddenCharText') : ''),
 			confirm: t('InboxDownloadAnyway'),
 		}))) {
 			return;
@@ -11468,7 +11469,8 @@
 			w.dlg.querySelectorAll('.ibx-js-wdownload, .ibx-js-wout').forEach(x => x.remove());
 			return;
 		}
-		const warnings = (v.warnings || []).map(k => banner('warning', 'warning', th(k))).join('');
+		// A name made to be read backwards: the explanation, not only the short mark of the tile
+		const warnings = (v.warnings || []).map(k => banner('warning', 'warning', th(k === 'InboxAttHiddenChar' ? 'InboxAttHiddenCharText' : k))).join('');
 		if (v.warn && !w.forced) {
 			body.innerHTML = '<div class="ibx-viewer__pad">' + banner('warning', 'virus-off', th(v.state === 'too_big' ? 'InboxAttTooBig' : 'InboxAttUnscanned')) + warnings
 				+ '<p><button type="button" class="ibx-btn ibx-js-wforce">' + th('InboxOpenAnyway') + '</button></p></div>';

@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: an attachment whose name is reversed by a hidden character gets its own warning, explained :   1.179.0
+  - « facture_exe.pdf » that is really « facture_fdp.exe »: mark on the tile, explanation before opening or downloading.
+  - the invisible direction marks (LRM, RLM, Arabic letter mark) are removed from the values shown, as the overrides.
+
 - FIX: the OAuth service of a mailbox is chosen in a list of the services of Dolibarr :   1.178.1
   - the field asked for the technical key (MICROSOFT3-MyCompany), refused when typed otherwise; the help gave a wrong example.
   - a service saved and since removed from Dolibarr stays shown, so that the mailbox is not changed by a save.

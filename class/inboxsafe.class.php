@@ -50,6 +50,17 @@ class InboxSafe
 	const PURE_ATTRIBUTES = '*.style,*.dir,*.lang,*.title,*.align,a.href,img.src,img.alt,img.width,img.height,img.border,font.color,font.face,font.size,table.width,table.border,table.cellpadding,table.cellspacing,table.bgcolor,td.width,td.height,td.valign,td.bgcolor,td.colspan,td.rowspan,th.width,th.valign,th.bgcolor,th.colspan,th.rowspan,tr.valign,tr.bgcolor,col.width,col.span,colgroup.span,ol.start,ol.type,ul.type,li.value,blockquote.cite';
 
 	/** CSS kept by html(): colors, fonts, spaces, borders, sizes; no url(), no position */
+	/**
+	 * Characters that reorder the display of what follows them (overrides, embeddings, isolates): « facture_\u{202E}fdp.exe »
+	 * is shown « facture_exe.pdf ». Never a reason to be in a file name.
+	 */
+	const DIRECTION_OVERRIDES = '/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
+
+	/**
+	 * The overrides above and the invisible direction marks (LRM, RLM, Arabic letter mark), removed from every value shown
+	 */
+	const DIRECTION_CHARS = '/[\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
+
 	const PURE_CSS = 'color,background-color,font,font-family,font-size,font-weight,font-style,font-variant,text-decoration,text-align,text-indent,text-transform,vertical-align,line-height,letter-spacing,white-space,margin,margin-top,margin-right,margin-bottom,margin-left,padding,padding-top,padding-right,padding-bottom,padding-left,border,border-top,border-right,border-bottom,border-left,border-color,border-style,border-width,border-collapse,border-spacing,width,height,max-width,min-width,list-style-type';
 
 	/** @var HTMLPurifier|null Built once per request */
@@ -382,7 +393,19 @@ class InboxSafe
 	}
 
 	/**
-	 * Control characters, line and paragraph separators, bidi overrides (a name written backwards) removed
+	 * A character that reorders the display of what follows it (a name made to be read backwards)
+	 *
+	 * @param string $text Text
+	 * @return bool
+	 */
+	public static function hasDirectionOverride($text)
+	{
+		return (bool) preg_match(self::DIRECTION_OVERRIDES, (string) $text);
+	}
+
+	/**
+	 * Control characters, line and paragraph separators, bidi overrides (a name written backwards) and direction marks
+	 * removed
 	 *
 	 * @param string $text  Text
 	 * @param bool   $lines Keep the line breaks and the tabs
@@ -391,7 +414,7 @@ class InboxSafe
 	protected static function controls($text, $lines)
 	{
 		$text = str_replace(array("\r\n", "\r", "\u{2028}", "\u{2029}"), "\n", (string) $text);
-		$text = (string) preg_replace('/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text);
+		$text = (string) preg_replace(self::DIRECTION_CHARS, '', $text);
 
 		return (string) preg_replace($lines ? '/[\x00-\x08\x0B-\x1F\x7F]/u' : '/[\x00-\x1F\x7F]/u', $lines ? '' : ' ', $text);
 	}

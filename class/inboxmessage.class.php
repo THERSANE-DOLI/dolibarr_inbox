@@ -86,9 +86,10 @@ class InboxMessage
 	 * @param string $cid      Content-ID (picture of the HTML body), '' if none
 	 * @param int    $inline   1 if shown in the body (signature logos...)
 	 * @param int    $embedded 1 if it comes from a mail attached to this one
+	 * @param int    $reversed 1 if the declared name held a character that reverses the display
 	 * @return void
 	 */
-	public function addAttachment($name, $content, $mime = '', $cid = '', $inline = 0, $embedded = 0)
+	public function addAttachment($name, $content, $mime = '', $cid = '', $inline = 0, $embedded = 0, $reversed = 0)
 	{
 		$this->attachments[] = array(
 			'name' => $name,
@@ -100,6 +101,8 @@ class InboxMessage
 			'sha1' => sha1($content),
 			'inline' => $inline ? 1 : 0,
 			'embedded' => $embedded ? 1 : 0,
+			// Its declared name held a character that reverses the display (removed by fileName())
+			'reversed' => $reversed ? 1 : 0,
 		);
 	}
 

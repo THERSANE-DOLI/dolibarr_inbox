@@ -203,6 +203,9 @@ class InboxSafeTest extends TestCase
 		$this->assertSame("a \u{2039} b", InboxSafe::line('a < b'));
 		$this->assertSame('Société Générale', InboxSafe::line("Soci\u{0065}\u{0301}te\u{0301} G&eacute;n&eacute;rale"));
 		$this->assertSame('evil.exe', InboxSafe::line("evil\u{202E}.exe"));
+		$this->assertSame('evil.exe', InboxSafe::line("evil\u{200F}\u{061C}.\u{200E}exe"), 'direction marks');
+		$this->assertTrue(InboxSafe::hasDirectionOverride("a\u{2067}b"));
+		$this->assertFalse(InboxSafe::hasDirectionOverride("a\u{200F}b"), 'a mark alone does not reverse a name');
 		$this->assertSame('a b c', InboxSafe::line("a\nb\r\nc\x00"));
 		$this->assertSame('a b', InboxSafe::line("a\u{2028}b"));
 		$this->assertSame('Abc', InboxSafe::line('Abcdef', 3));

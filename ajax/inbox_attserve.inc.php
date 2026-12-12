@@ -32,7 +32,7 @@
 function inboxAttVerdict(InboxAttachmentScan $scan, array $a)
 {
 	$v = $scan->check($a['content'], $a['name']);
-	$v['warnings'] = InboxAttachmentScan::warnings($a['content'], $a['name']);
+	$v['warnings'] = InboxAttachmentScan::warnings($a['content'], $a['name'], !empty($a['reversed']));
 	$v['blocked'] = $v['state'] === InboxAttachmentScan::INFECTED;
 	$v['warn'] = in_array($v['state'], array(InboxAttachmentScan::UNSCANNED, InboxAttachmentScan::TOO_BIG), true);
 

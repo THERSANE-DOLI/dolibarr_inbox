@@ -546,7 +546,9 @@ class InboxReadingTest extends InboxTestCase
 		$this->assertContains('InboxAttDoubleExt', InboxAttachmentScan::warnings('MZ', 'facture.pdf.exe'));
 		$this->assertContains('InboxAttExecutable', InboxAttachmentScan::warnings('MZ', 'facture.pdf.exe'));
 		$this->assertContains('InboxAttPdfJs', InboxAttachmentScan::warnings("%PDF-1.4\n1 0 obj << /JavaScript 2 0 R >>", 'x.pdf'));
-		$this->assertContains('InboxAttDoubleExt', InboxAttachmentScan::warnings('x', "facture\u{202E}fdp.exe"), 'direction character');
+		$this->assertContains('InboxAttHiddenChar', InboxAttachmentScan::warnings('x', "facture\u{202E}fdp.exe"), 'direction character');
+		$this->assertNotContains('InboxAttDoubleExt', InboxAttachmentScan::warnings('x', "facture\u{202E}fdp.exe"), 'its own warning');
+		$this->assertContains('InboxAttHiddenChar', InboxAttachmentScan::warnings('MZ', 'facture__fdp.exe', true), 'name already cleaned, flag of the parser');
 		$this->assertSame(array(), InboxAttachmentScan::warnings('%PDF-1.4 ok', 'devis.pdf'));
 	}
 
@@ -588,6 +590,27 @@ class InboxReadingTest extends InboxTestCase
 		$m = InboxMimeParser::parse($raw);
 		$this->assertStringContainsString('ci-joint les certificats', $m->bodyHtml);
 		$this->assertSame(array('note.txt', 'c.pdf'), array_column($m->attachments, 'name'), 'the body is not a file; a named inline part is');
+	}
+
+	/**
+	 * A file name with a character that reverses its display (« facture_exe.pdf » for a program): the character is
+	 * replaced, the attachment keeps the mark « reversed » for its warning (1.179.0)
+	 *
+	 * @return void
+	 */
+	public function testReversedFileName()
+	{
+		$rlo = "\u{202E}";
+		$raw = "From: a@example.invalid\r\nTo: b@example.invalid\r\nSubject: Facture\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"XX\"\r\n\r\n"
+			."--XX\r\nContent-Type: text/plain\r\n\r\nCi-joint.\r\n"
+			."--XX\r\nContent-Disposition: attachment; filename=\"=?UTF-8?B?".base64_encode('facture_'.$rlo.'fdp.exe')."?=\"\r\nContent-Type: application/pdf\r\n\r\nMZ x\r\n"
+			."--XX\r\nContent-Disposition: attachment; filename=\"devis.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4 x\r\n--XX--\r\n";
+		$m = InboxMimeParser::parse($raw);
+		$this->assertSame(array('facture__fdp.exe', 'devis.pdf'), array_column($m->attachments, 'name'), 'the real order shown');
+		$this->assertSame(array(1, 0), array_column($m->attachments, 'reversed'));
+		$a = $m->attachments[0];
+		$this->assertContains('InboxAttHiddenChar', InboxAttachmentScan::warnings($a['content'], $a['name'], !empty($a['reversed'])));
+		$this->assertContains('InboxAttExecutable', InboxAttachmentScan::warnings($a['content'], $a['name'], !empty($a['reversed'])));
 	}
 
 	/**
