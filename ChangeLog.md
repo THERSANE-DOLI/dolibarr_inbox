@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a subject or a sender name is no longer shown reversed by a hidden direction character :   1.179.1
+  - « Service \u202ElapyaP » was shown « Service Paypal »: the character is removed from the subject and the names of the
+    senders and recipients, in the mail and in the list. The text of the mail keeps it (languages written right to left).
+  - attachment names: the character is removed, no longer replaced by « _ » (« facture_fdp.exe »).
+
 - NEW: an attachment whose name is reversed by a hidden character gets its own warning, explained :   1.179.0
   - « facture_exe.pdf » that is really « facture_fdp.exe »: mark on the tile, explanation before opening or downloading.
   - the invisible direction marks (LRM, RLM, Arabic letter mark) are removed from the values shown, as the overrides.

@@ -696,7 +696,9 @@ class InboxMimeParser
 	}
 
 	/**
-	 * Control characters removed (text shown escaped, but no surprise in logs or headers)
+	 * Control characters removed (text shown escaped, but no surprise in logs or headers). On one line (subject, names
+	 * of the senders and recipients, file names) the direction characters too: a subject or a sender name is never shown
+	 * reversed (« \u{202E}lapyaP » shown « Paypal »). A text of several lines keeps them, the RTL languages need them.
 	 *
 	 * @param string $text      Text
 	 * @param bool   $multiline Keep line breaks and tabs
@@ -713,6 +715,9 @@ class InboxMimeParser
 			$text = (string) Normalizer::normalize($text, Normalizer::FORM_C);
 		}
 		$text = preg_replace($multiline ? '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u' : '/[\x00-\x1F\x7F]/u', $multiline ? '' : ' ', $text);
+		if (!$multiline) {
+			$text = preg_replace(InboxSafe::DIRECTION_CHARS, '', (string) $text);
+		}
 
 		return trim($multiline ? preg_replace("/\r\n?/", "\n", $text) : preg_replace('/\s+/u', ' ', $text));
 	}

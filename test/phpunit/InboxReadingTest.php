@@ -548,7 +548,7 @@ class InboxReadingTest extends InboxTestCase
 		$this->assertContains('InboxAttPdfJs', InboxAttachmentScan::warnings("%PDF-1.4\n1 0 obj << /JavaScript 2 0 R >>", 'x.pdf'));
 		$this->assertContains('InboxAttHiddenChar', InboxAttachmentScan::warnings('x', "facture\u{202E}fdp.exe"), 'direction character');
 		$this->assertNotContains('InboxAttDoubleExt', InboxAttachmentScan::warnings('x', "facture\u{202E}fdp.exe"), 'its own warning');
-		$this->assertContains('InboxAttHiddenChar', InboxAttachmentScan::warnings('MZ', 'facture__fdp.exe', true), 'name already cleaned, flag of the parser');
+		$this->assertContains('InboxAttHiddenChar', InboxAttachmentScan::warnings('MZ', 'facture_fdp.exe', true), 'name already cleaned, flag of the parser');
 		$this->assertSame(array(), InboxAttachmentScan::warnings('%PDF-1.4 ok', 'devis.pdf'));
 	}
 
@@ -594,7 +594,7 @@ class InboxReadingTest extends InboxTestCase
 
 	/**
 	 * A file name with a character that reverses its display (« facture_exe.pdf » for a program): the character is
-	 * replaced, the attachment keeps the mark « reversed » for its warning (1.179.0)
+	 * removed, the attachment keeps the mark « reversed » for its warning (1.179.0)
 	 *
 	 * @return void
 	 */
@@ -606,11 +606,34 @@ class InboxReadingTest extends InboxTestCase
 			."--XX\r\nContent-Disposition: attachment; filename=\"=?UTF-8?B?".base64_encode('facture_'.$rlo.'fdp.exe')."?=\"\r\nContent-Type: application/pdf\r\n\r\nMZ x\r\n"
 			."--XX\r\nContent-Disposition: attachment; filename=\"devis.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4 x\r\n--XX--\r\n";
 		$m = InboxMimeParser::parse($raw);
-		$this->assertSame(array('facture__fdp.exe', 'devis.pdf'), array_column($m->attachments, 'name'), 'the real order shown');
+		$this->assertSame(array('facture_fdp.exe', 'devis.pdf'), array_column($m->attachments, 'name'), 'the real order shown');
 		$this->assertSame(array(1, 0), array_column($m->attachments, 'reversed'));
 		$a = $m->attachments[0];
 		$this->assertContains('InboxAttHiddenChar', InboxAttachmentScan::warnings($a['content'], $a['name'], !empty($a['reversed'])));
 		$this->assertContains('InboxAttExecutable', InboxAttachmentScan::warnings($a['content'], $a['name'], !empty($a['reversed'])));
+	}
+
+	/**
+	 * Subject and names of the senders: never shown reversed by a direction character, in the mail as in the list
+	 * (1.179.1)
+	 *
+	 * @return void
+	 */
+	public function testReversedSubjectAndNames()
+	{
+		$rlo = "\u{202E}";
+		$raw = "From: =?UTF-8?B?".base64_encode('Service '.$rlo.'lapyaP')."?= <a@example.invalid>\r\n"
+			."To: =?UTF-8?B?".base64_encode("Paul\u{2066} Martin\u{2069}")."?= <b@example.invalid>\r\n"
+			."Subject: =?UTF-8?B?".base64_encode('Facture '.$rlo.'fdp.exe')."?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
+			."\u{05E9}\u{05DC}\u{05D5}\u{05DD}\u{200F}.\r\n";
+		$m = InboxMimeParser::parse($raw);
+		$this->assertSame('Facture fdp.exe', $m->subject);
+		$this->assertSame('Service lapyaP', $m->fromName);
+		$this->assertSame('Paul Martin', $m->to[0]['name']);
+		$this->assertStringContainsString("\u{200F}", $m->bodyText, 'the text of the mail keeps its marks (RTL languages)');
+		$h = InboxHeaderParser::parse(substr($raw, 0, (int) strpos($raw, "\r\n\r\n")));
+		$this->assertSame('Facture fdp.exe', $h['subject'], 'list of the mails');
+		$this->assertSame('Service lapyaP', $h['from_name']);
 	}
 
 	/**

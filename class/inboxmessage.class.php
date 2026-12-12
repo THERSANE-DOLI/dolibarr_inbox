@@ -101,7 +101,7 @@ class InboxMessage
 			'sha1' => sha1($content),
 			'inline' => $inline ? 1 : 0,
 			'embedded' => $embedded ? 1 : 0,
-			// Its declared name held a character that reverses the display (removed by fileName())
+			// Its declared name held a character that reverses the display (gone from the name)
 			'reversed' => $reversed ? 1 : 0,
 		);
 	}
