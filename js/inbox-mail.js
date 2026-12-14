@@ -10318,7 +10318,10 @@
 		// the height of the frame, so a frame never got smaller, and without the zoom). A height equal to the frame is
 		// kept: a content still tied to the frame (100vh inside the mail) can no longer grow it step by step.
 		const fit = () => {
-			const h = Math.max(120, Math.ceil(doc.documentElement.getBoundingClientRect().height));
+			// A mail wider than the pane scrolls sideways: its scrollbar takes height inside the frame, counted here, else
+			// the frame scrolled up and down as well (two vertical scrollbars, the frame and the pane)
+			const bar = Math.max(0, (frame.contentWindow ? frame.contentWindow.innerHeight : 0) - doc.documentElement.clientHeight);
+			const h = Math.max(120, Math.ceil(doc.documentElement.getBoundingClientRect().height) + bar);
 			if (h !== Math.round(parseFloat(frame.style.height) || 0)) {
 				frame.style.height = h + 'px';
 			}

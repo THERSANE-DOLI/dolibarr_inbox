@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: an HTML mail wider than the reading pane no longer scrolls twice up and down :   1.180.1
+  - the cells « nowrap » of the signatures of Outlook wrap their text: the mail no longer gets wider than the pane.
+  - a mail still wider scrolls sideways, its scrollbar counted in the height of the frame (no second vertical scroll).
+
 - NEW: the files of a winmail.dat (Outlook in rich text) are shown as the attachments of the mail :   1.180.0
   - the PDF sent by Outlook or Exchange instead of a winmail.dat no one opens, each one marked « from winmail.dat ».
   - no trust from the container: antivirus and warnings as any attachment, its sender, subject and dates ignored.

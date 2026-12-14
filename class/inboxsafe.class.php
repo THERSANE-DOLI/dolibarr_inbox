@@ -175,7 +175,9 @@ class InboxSafe
 
 		return '<!doctype html><html><head><meta charset="utf-8"><style>'
 			.'html{color-scheme:light}body{margin:16px;font:14px/1.45 Arial,Helvetica,sans-serif;color:#222;background:#fff;overflow-wrap:break-word}'
-			.'img{max-width:100%;height:auto}pre.inbox-text{white-space:pre-wrap;font:inherit;margin:0}table{max-width:100%}'
+			// Cells « nowrap » of the signatures of Outlook (a line in 18 pt) made the mail wider than the pane: the
+			// attribute gives way to any CSS rule, a white-space set in the style of the cell still applies
+			.'img{max-width:100%;height:auto}pre.inbox-text{white-space:pre-wrap;font:inherit;margin:0}table{max-width:100%}td[nowrap],th[nowrap]{white-space:normal}'
 			.'</style><style>'.$styles.'</style></head><body>'.$body.'</body></html>';
 	}
 
