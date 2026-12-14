@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a subject in « iso8859-1 » (charset written without its first dash) is no longer shown encoded :   1.180.2
+  - « =?iso8859-1?Q?Accus=E9_de_r=E9ception?= » (read receipts of Thunderbird) stayed as is in the list and the answer.
+  - the names ISO8859-n and ISO_8859_n are read as ISO-8859-n: subjects, names and bodies (no more « ¤ » for « € »).
+
 - FIX: an HTML mail wider than the reading pane no longer scrolls twice up and down :   1.180.1
   - the cells « nowrap » of the signatures of Outlook wrap their text: the mail no longer gets wider than the pane.
   - a mail still wider scrolls sideways, its scrollbar counted in the height of the frame (no second vertical scroll).
