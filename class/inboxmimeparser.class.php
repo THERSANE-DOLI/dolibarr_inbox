@@ -194,10 +194,12 @@ class InboxMimeParser
 				continue;
 			}
 			// No trust from the container: a file of a winmail.dat is an attachment of a mail from outside like any other
-			// (antivirus, warnings, preview rules). Its Content-ID is dropped: a file cannot hide itself as a picture of
-			// the HTML body (the body of the TNEF, in rich text, is never shown). Nothing else of the TNEF is read (sender,
-			// subject, dates): the headers of the mail stay the only ones.
-			$message->addAttachment($f['name'], $f['content'], $f['mime'], '', 0, 0, $f['reversed']);
+			// (antivirus, warnings, preview rules). Nothing else of the TNEF is read (sender, subject, dates): the headers
+			// of the mail stay the only ones. Its Content-ID is never used in the HTML body of the mail.
+			// Pictures of the body in rich text (logos of the signature, a Content-ID of their own) are hidden as the
+			// pictures of any body: only when the content really is a picture, a declared Content-ID alone hides nothing
+			$picture = $f['cid'] !== '' && in_array(self::kind($f['content']), array('png', 'jpeg', 'gif'), true);
+			$message->addAttachment($f['name'], $f['content'], $f['mime'], '', $picture ? 1 : 0, 0, $f['reversed']);
 			// Name of the container, shown on the tile
 			$message->attachments[count($message->attachments) - 1]['container'] = $container;
 			$added++;

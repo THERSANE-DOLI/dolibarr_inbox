@@ -77,7 +77,7 @@ class InboxTnefTest extends TestCase
 	/**
 	 * TNEF stream with the attachments given
 	 *
-	 * @param array<int,array<string,mixed>> $files name (8 bit title), long (UTF-8, as PT_UNICODE), mime, data, nested
+	 * @param array<int,array<string,mixed>> $files name (8 bit title), long (UTF-8, as PT_UNICODE), mime, cid, data, nested
 	 * @return string
 	 */
 	protected static function tnef(array $files)
@@ -103,6 +103,9 @@ class InboxTnefTest extends TestCase
 			}
 			if (isset($f['mime'])) {
 				$props[] = self::prop(0x001E, 0x370E, $f['mime']."\0");
+			}
+			if (isset($f['cid'])) {
+				$props[] = self::prop(0x001E, 0x3712, $f['cid']."\0");
 			}
 			if (isset($f['nested'])) {
 				$props[] = self::prop(0x000D, 0x3701, str_repeat("\x07", 16).$f['nested']);
@@ -162,6 +165,25 @@ class InboxTnefTest extends TestCase
 	}
 
 	/**
+	 * Real winmail.dat of Exchange (two PDF, three logos of the signature) given by INBOX_TNEF_SAMPLE: a mail received,
+	 * never put in the repository
+	 *
+	 * @return void
+	 */
+	public function testRealSample()
+	{
+		$file = (string) getenv('INBOX_TNEF_SAMPLE');
+		if ($file === '' || !is_readable($file)) {
+			$this->markTestSkipped('No sample (INBOX_TNEF_SAMPLE)');
+		}
+		$files = InboxTnefParser::files(file_get_contents($file));
+		$this->assertSame(array('1942_001.pdf', '577345 HYDRO DMV 603603.1_4-26-00891-rev.01.pdf', 'image001.gif', 'image002.png', 'image003.png'), array_column($files, 'name'));
+		$this->assertSame('pdf', InboxMimeParser::kind($files[1]['content']));
+		$this->assertSame(1379773, strlen($files[1]['content']));
+		$this->assertSame('image003.png@01DD8BCB.B6DE0B10', $files[4]['cid']);
+	}
+
+	/**
 	 * Broken or forged streams: never an error, never a read past the end
 	 *
 	 * @return void
@@ -204,6 +226,17 @@ class InboxTnefTest extends TestCase
 		$this->assertSame('winmail.dat', $message->attachments[0]['container']);
 		$this->assertSame(0, $message->attachments[0]['embedded'], 'a file of the mail, not of an attached mail');
 		$this->assertSame('Bonjour', trim($message->bodyText));
+
+		// Logo of the signature (picture with a Content-ID) hidden; a Content-ID on a file that is not a picture hides nothing
+		$png = "\x89PNG\r\n\x1a\n".str_repeat("\0", 20);
+		$message = InboxMimeParser::parse(self::mail(self::tnef(array(
+			array('name' => 'image001.png', 'cid' => 'image001.png@01DD8BCB', 'data' => $png),
+			array('name' => 'photo.png', 'cid' => 'fake@x', 'data' => "MZ\x90\0program"),
+			array('name' => 'plan.png', 'data' => $png),
+		))));
+		$this->assertSame(array(1, 0, 0), array_column($message->attachments, 'inline'));
+		$this->assertSame(array('', '', ''), array_column($message->attachments, 'cid'), 'never a picture of the HTML body');
+		$this->assertSame(array('photo.png', 'plan.png'), array_column($message->getFileAttachments(), 'name'));
 
 		$empty = InboxMimeParser::parse(self::mail(self::tnef(array())));
 		$this->assertSame(array('winmail.dat'), array_column($empty->attachments, 'name'));
