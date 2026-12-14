@@ -23,8 +23,9 @@
 
 /**
  * Reader of the TNEF stream ([MS-OXTNEF]) that Outlook and Exchange send as « winmail.dat » (application/ms-tnef) when
- * the mail is written in « Rich text »: the real attachments of the mail are inside. Only the files are taken out; the
- * body (compressed RTF) is left aside, the mail almost always has a text or HTML part of its own.
+ * the mail is written in « Rich text »: the real attachments of the mail are inside. The files are taken out, and the
+ * HTML body when Outlook wrote one (the compressed RTF body is left aside): the text part of such a mail shows
+ * « [cid:image003.png@...] » where the logos of the signature were.
  *
  * A container of the mail, not a viewer: the files found become attachments of the mail, shown and checked by the
  * antivirus like any other one.
@@ -39,6 +40,7 @@ class InboxTnefParser
 
 	/** Attributes (id and type, [MS-OXTNEF] 2.1.3.2) */
 	const ATT_OEM_CODEPAGE = 0x00069007;
+	const ATT_MSG_PROPS = 0x00069003;
 	const ATT_ATTACH_REND_DATA = 0x00069002;
 	const ATT_ATTACH_TITLE = 0x00018010;
 	const ATT_ATTACH_DATA = 0x0006800F;
@@ -51,6 +53,7 @@ class InboxTnefParser
 	const PR_ATTACH_MIME_TAG = 0x370E;
 	const PR_ATTACH_CONTENT_ID = 0x3712;
 	const PR_DISPLAY_NAME = 0x3001;
+	const PR_BODY_HTML = 0x1013;
 
 	/** MAPI property types */
 	const PT_SHORT = 0x0002;
@@ -78,6 +81,12 @@ class InboxTnefParser
 
 	/** @var string */
 	protected $charset = 'windows-1252';
+
+	/** @var string HTML body of the message (raw: bytes in the charset of the stream or of its <meta>) */
+	protected $html = '';
+
+	/** @var int Type of the HTML body (PT_BINARY or a string type) */
+	protected $htmlType = 0;
 
 	/**
 	 * @param string $data TNEF stream
@@ -114,6 +123,42 @@ class InboxTnefParser
 		$reader = new self($content);
 
 		return $reader->read($depth);
+	}
+
+	/**
+	 * Files and HTML body of a TNEF stream
+	 *
+	 * @param string $content TNEF stream
+	 * @return array{files:array<int,array{name:string,content:string,mime:string,cid:string,reversed:int}>,html:string} HTML in UTF-8, '' if none
+	 */
+	public static function parse($content)
+	{
+		if (!self::isTnef($content)) {
+			return array('files' => array(), 'html' => '');
+		}
+		$reader = new self($content);
+		$files = $reader->read(0);
+
+		return array('files' => $files, 'html' => $reader->htmlBody());
+	}
+
+	/**
+	 * @return string HTML body in UTF-8, '' if none
+	 */
+	protected function htmlBody()
+	{
+		if ($this->html === '') {
+			return '';
+		}
+		if ($this->htmlType !== self::PT_BINARY) {
+			return $this->text($this->html, $this->htmlType);
+		}
+		$charset = $this->charset;
+		if (preg_match('/<meta[^>]+charset\s*=\s*["\']?([A-Za-z0-9_\-]+)/i', substr($this->html, 0, 4096), $m)) {
+			$charset = $m[1];
+		}
+
+		return rtrim(InboxMimeParser::toUtf8($this->html, $charset), "\0");
 	}
 
 	/**
@@ -169,6 +214,12 @@ class InboxTnefParser
 				}
 				continue;
 			}
+			if ($id === self::ATT_MSG_PROPS && $depth === 0) {
+				// Properties of the message: only its HTML body is read (never its sender, subject or dates)
+				$message = array();
+				$this->properties($value, $message, true);
+				continue;
+			}
 			if ($level !== self::LVL_ATTACHMENT) {
 				continue;
 			}
@@ -195,13 +246,15 @@ class InboxTnefParser
 	}
 
 	/**
-	 * MAPI properties of an attachment ([MS-OXTNEF] 2.1.3.4): names, MIME type, Content-ID, attached mail
+	 * MAPI properties ([MS-OXTNEF] 2.1.3.4) of an attachment (names, MIME type, Content-ID, attached mail) or of the
+	 * message (HTML body)
 	 *
-	 * @param string              $block   Value of the attribute attAttachment
+	 * @param string              $block   Value of the attribute attAttachment or attMsgProps
 	 * @param array<string,mixed> $current Attachment read (changed)
+	 * @param bool                $message Properties of the message
 	 * @return void
 	 */
-	protected function properties($block, array &$current)
+	protected function properties($block, array &$current, $message = false)
 	{
 		$len = strlen($block);
 		if ($len < 4) {
@@ -242,6 +295,14 @@ class InboxTnefParser
 			}
 			$first = $values[0] ?? '';
 			$base = $type & ~self::MV_FLAG;
+			if ($message) {
+				if ($prop === self::PR_BODY_HTML && in_array($base, array(self::PT_BINARY, self::PT_STRING8, self::PT_UNICODE), true)
+					&& strlen($first) <= InboxMimeParser::MAX_HTML_LENGTH * 2) {
+					$this->html = $first;
+					$this->htmlType = $base;
+				}
+				continue;
+			}
 			if ($prop === self::PR_ATTACH_LONG_FILENAME || $prop === self::PR_ATTACH_FILENAME || $prop === self::PR_DISPLAY_NAME) {
 				$name = $this->text($first, $base);
 				if ($name !== '' && ($prop === self::PR_ATTACH_LONG_FILENAME || $current['long'] === '')) {

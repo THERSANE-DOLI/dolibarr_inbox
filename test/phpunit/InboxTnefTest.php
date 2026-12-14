@@ -78,15 +78,20 @@ class InboxTnefTest extends TestCase
 	 * TNEF stream with the attachments given
 	 *
 	 * @param array<int,array<string,mixed>> $files name (8 bit title), long (UTF-8, as PT_UNICODE), mime, cid, data, nested
+	 * @param string                         $html  HTML body (bytes, charset in its <meta>)
 	 * @return string
 	 */
-	protected static function tnef(array $files)
+	protected static function tnef(array $files, $html = '')
 	{
 		$out = pack('V', InboxTnefParser::SIGNATURE).pack('v', 0x0001);
 		$out .= self::attr(1, 0x00089006, pack('V', 0x00010000));
 		$out .= self::attr(1, InboxTnefParser::ATT_OEM_CODEPAGE, pack('VV', 1252, 0));
-		// Body in rich text, left aside
-		$out .= self::attr(1, 0x00069003, pack('V', 0));
+		// Properties of the message: a sender (never read) and the HTML body when given
+		$props = array(self::prop(0x001F, 0x0C1A, mb_convert_encoding("Forged Sender\0", 'UTF-16LE', 'UTF-8')));
+		if ($html !== '') {
+			$props[] = self::prop(0x0102, 0x1013, $html);
+		}
+		$out .= self::attr(1, InboxTnefParser::ATT_MSG_PROPS, pack('V', count($props)).implode('', $props));
 		foreach ($files as $f) {
 			$out .= self::attr(2, InboxTnefParser::ATT_ATTACH_REND_DATA, str_repeat("\0", 14));
 			if (isset($f['name'])) {
@@ -181,6 +186,7 @@ class InboxTnefTest extends TestCase
 		$this->assertSame('pdf', InboxMimeParser::kind($files[1]['content']));
 		$this->assertSame(1379773, strlen($files[1]['content']));
 		$this->assertSame('image003.png@01DD8BCB.B6DE0B10', $files[4]['cid']);
+		$this->assertStringContainsString('cid:image003.png@01DD8BCB.B6DE0B10', InboxTnefParser::parse(file_get_contents($file))['html']);
 	}
 
 	/**
@@ -235,8 +241,22 @@ class InboxTnefTest extends TestCase
 			array('name' => 'plan.png', 'data' => $png),
 		))));
 		$this->assertSame(array(1, 0, 0), array_column($message->attachments, 'inline'));
-		$this->assertSame(array('', '', ''), array_column($message->attachments, 'cid'), 'never a picture of the HTML body');
+		$this->assertSame(array('image001.png@01DD8BCB', '', ''), array_column($message->attachments, 'cid'), 'a Content-ID kept for real pictures only');
 		$this->assertSame(array('photo.png', 'plan.png'), array_column($message->getFileAttachments(), 'name'));
+
+		// HTML body of the container: shown when the mail has none, its logo by its Content-ID, the sender never read
+		$html = '<html><head><meta charset="windows-1252"></head><body><p>Caf'.chr(0xE9).'</p><img src="cid:image001.png@01DD8BCB"></body></html>';
+		$message = InboxMimeParser::parse(self::mail(self::tnef(array(array('name' => 'image001.png', 'cid' => 'image001.png@01DD8BCB', 'data' => $png)), $html)));
+		$this->assertStringContainsString('<p>Café</p>', $message->bodyHtml);
+		$this->assertSame('Bonjour', trim($message->bodyText), 'the text part stays the text');
+		$this->assertSame('a@example.com', $message->fromEmail);
+		$this->assertSame(1, $message->attachments[0]['inline']);
+		$hasRemote = false;
+		$this->assertStringContainsString('<p>Café</p>', InboxMimeParser::safeHtml($message->bodyHtml, array(), $hasRemote));
+		// A mail with an HTML part of its own keeps it
+		$own = str_replace("Content-Type: text/plain; charset=utf-8\r\n\r\nBonjour", "Content-Type: text/html; charset=utf-8\r\n\r\n<p>Own</p>", self::mail(self::tnef(array(), $html)));
+		$this->assertStringContainsString('<p>Own</p>', InboxMimeParser::parse($own)->bodyHtml);
+		$this->assertStringNotContainsString('Café', InboxMimeParser::parse($own)->bodyHtml);
 
 		$empty = InboxMimeParser::parse(self::mail(self::tnef(array())));
 		$this->assertSame(array('winmail.dat'), array_column($empty->attachments, 'name'));

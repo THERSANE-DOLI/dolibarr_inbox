@@ -94,6 +94,7 @@ class InboxMimeParser
 		$structure = new \Webklex\PHPIMAP\Structure($rawBody, $header);
 		$text = '';
 		$html = '';
+		$tnefHtml = '';
 		foreach ($structure->parts as $part) {
 			$content = self::decode($part);
 			$named = ($part->filename !== null && $part->filename !== '') || ($part->name !== null && $part->name !== '');
@@ -143,7 +144,7 @@ class InboxMimeParser
 				}
 				continue;
 			}
-			if (self::addTnefFiles($message, $content, $name)) {
+			if (self::addTnefFiles($message, $content, $name, $tnefHtml)) {
 				continue;
 			}
 			if (preg_match('/\.msg$/i', $name) && self::kind($content) === 'ole') {
@@ -161,6 +162,11 @@ class InboxMimeParser
 			// Content-ID: pictures of the HTML body (cid:...), shown inline. A Content-ID alone is not enough
 			// (some clients set one on every part): inline only if the body refers to it, decided below
 			$message->addAttachment($name, $content, $mime, $cid, 0, 0, $reversed);
+		}
+		if ($html === '' && $tnefHtml !== '') {
+			// Mail of Outlook in rich text: its HTML body sits in the winmail.dat, the text part shows the logos of the
+			// signature as « [cid:...] ». Shown as any HTML body (same cleaning on display), the text part kept as text
+			$html = $tnefHtml;
 		}
 		if (trim($text) === '' && $html !== '') {
 			$text = self::htmlToText($html);
@@ -180,26 +186,32 @@ class InboxMimeParser
 	 * @param InboxMessage $message   Mail (changed)
 	 * @param string       $content   Content of the attachment
 	 * @param string       $container Name of the attachment (winmail.dat most often)
+	 * @param string       $html      HTML body found in the container, '' if none (set, the first one kept)
 	 * @return bool True if the files replaced the container
 	 */
-	protected static function addTnefFiles(InboxMessage $message, $content, $container)
+	protected static function addTnefFiles(InboxMessage $message, $content, $container, &$html)
 	{
 		require_once __DIR__.'/inboxtnefparser.class.php';
 		if (!InboxTnefParser::isTnef($content)) {
 			return false;
 		}
+		$tnef = InboxTnefParser::parse($content);
+		if ($html === '') {
+			$html = $tnef['html'];
+		}
 		$added = 0;
-		foreach (InboxTnefParser::files($content) as $f) {
+		foreach ($tnef['files'] as $f) {
 			if ($f['content'] === '' || strlen($f['content']) > self::MAX_ATTACHMENT_SIZE) {
 				continue;
 			}
 			// No trust from the container: a file of a winmail.dat is an attachment of a mail from outside like any other
 			// (antivirus, warnings, preview rules). Nothing else of the TNEF is read (sender, subject, dates): the headers
-			// of the mail stay the only ones. Its Content-ID is never used in the HTML body of the mail.
-			// Pictures of the body in rich text (logos of the signature, a Content-ID of their own) are hidden as the
-			// pictures of any body: only when the content really is a picture, a declared Content-ID alone hides nothing
+			// of the mail stay the only ones.
+			// Pictures of the body (logos of the signature, a Content-ID of their own) are hidden as the pictures of any
+			// body and keep their Content-ID for the HTML body; only when the content really is a picture: a declared
+			// Content-ID alone hides nothing and is dropped
 			$picture = $f['cid'] !== '' && in_array(self::kind($f['content']), array('png', 'jpeg', 'gif'), true);
-			$message->addAttachment($f['name'], $f['content'], $f['mime'], '', $picture ? 1 : 0, 0, $f['reversed']);
+			$message->addAttachment($f['name'], $f['content'], $f['mime'], $picture ? $f['cid'] : '', $picture ? 1 : 0, 0, $f['reversed']);
 			// Name of the container, shown on the tile
 			$message->attachments[count($message->attachments) - 1]['container'] = $container;
 			$added++;

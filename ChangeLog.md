@@ -2,8 +2,8 @@
 
 - NEW: the files of a winmail.dat (Outlook in rich text) are shown as the attachments of the mail :   1.180.0
   - the PDF sent by Outlook or Exchange instead of a winmail.dat no one opens, each one marked « from winmail.dat ».
-  - no trust from the container: antivirus and warnings as any attachment, its sender, subject and body ignored.
-  - pictures of its rich text body (logos of the signature) hidden like the pictures of any body.
+  - no trust from the container: antivirus and warnings as any attachment, its sender, subject and dates ignored.
+  - its HTML body shown when the mail has none (logos instead of « [cid:...] »), cleaned as any HTML body.
 
 - FIX: a subject or a sender name is no longer shown reversed by a hidden direction character :   1.179.1
   - « Service \u202ElapyaP » was shown « Service Paypal »: the character is removed from the subject and the names of the

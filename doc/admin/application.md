@@ -110,6 +110,9 @@ mail program opens. Inbox takes the files out and shows them in place of it, eac
 
 - They are attachments of a mail from outside like any other: antivirus, warnings (program, double extension, hidden
   character), preview rules, Download and the record into Dolibarr. Nothing in the container is trusted more.
-- Only the files are read: the sender, subject and body written inside the container are ignored, the mail keeps its
-  own headers and text.
+- Only the files and the HTML body are read: the sender, subject and dates written inside the container are ignored,
+  the mail keeps its own headers.
+- The text part of such a mail shows « [cid:image003.png@...] » where the logos of the signature were: when the mail
+  has no HTML part of its own, the HTML body of the container is shown instead, cleaned as any HTML body (scripts,
+  remote pictures, links). Its pictures are hidden from the attachments, as the pictures of any body.
 - A `winmail.dat` holding no file (body in rich text only) stays as it is.
