@@ -241,6 +241,8 @@ class InboxReader
 			$attachments[] = array(
 				'part' => $i, 'name' => $a['name'], 'size' => (int) $a['size'], 'kind' => self::previewKind($a), 'mime' => (string) $a['mime'],
 				'warnings' => InboxAttachmentScan::warnings($a['content'], $a['name'], !empty($a['reversed'])),
+				// Taken out of a winmail.dat (1.180.0): name of the container shown on the tile
+				'container' => (string) ($a['container'] ?? ''),
 			);
 		}
 		$remote = false;

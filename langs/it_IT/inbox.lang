@@ -4451,6 +4451,7 @@ InboxUntrackedKnownToolConfirm = I rapporti delle mail firmate da %s non saranno
 InboxUntrackedKnownToolDone = Strumento di invio dichiarato: %s
 InboxAttSpoofedCopy = Copia della mail fraudolenta: non cliccate su nulla
 InboxAttFraudShort = Copia fraudolenta
+InboxAttFromContainer = estratto da %s
 InboxAttFraudTitle = Copia della mail fraudolenta
 InboxAttFraudText = Non cliccate su nulla e non rispondete. I suoi link sono disattivati all'apertura.
 InboxAttBadgeFraud = %s copia fraudolenta

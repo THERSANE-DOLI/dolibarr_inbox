@@ -102,3 +102,14 @@ Others. Other modules may add their own buttons (another way to create a proposa
 mailbox by mailbox. Settings > the mailbox > Reception > « Buttons of Create » lists the buttons of the mailbox: shown,
 or removed with the name of the module that removed it. The administrator of inbox may keep a removed button in a
 mailbox (« Keep this button »), or let the removal apply again; each change is written in the journal of the mailbox.
+
+## Attachments of Outlook in rich text (winmail.dat, 1.180.0)
+
+Outlook and Exchange set to « Rich text » send the attachments packed in one file, `winmail.dat` (TNEF), that no other
+mail program opens. Inbox takes the files out and shows them in place of it, each one marked « from winmail.dat ».
+
+- They are attachments of a mail from outside like any other: antivirus, warnings (program, double extension, hidden
+  character), preview rules, Download and the record into Dolibarr. Nothing in the container is trusted more.
+- Only the files are read: the sender, subject and body written inside the container are ignored, the mail keeps its
+  own headers and text.
+- A `winmail.dat` holding no file (body in rich text only) stays as it is.

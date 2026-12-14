@@ -10017,6 +10017,8 @@
 			+ '<button type="button" class="ibx-attachment__open ibx-js-attopen" title="' + esc(a.name) + '">'
 			+ ic(KIND_ICON[a.kind] || 'attachment', 'ibx-attachment__icon' + (a.kind === 'pdf' ? ' ibx-attachment__icon--pdf' : (a.kind === 'image' ? ' ibx-attachment__icon--img' : '')))
 			+ '<span class="ibx-attachment__info"><span class="ibx-ellipsis">' + esc(a.name) + '</span><span class="ibx-attachment__size">' + esc(size(a.size))
+			// File taken out of a winmail.dat of Outlook (1.180.0)
+			+ (a.container ? ' · ' + esc(t('InboxAttFromContainer', a.container)) : '')
 			+ (warn ? ' · <span class="ibx-attachment__warn">' + esc(a.warnings.map(w => t(w)).join(', ')) + '</span>' : '') + '</span>'
 			// Verdict of the antivirus, asked when the mail opens (1.45.0)
 			+ '<span class="ibx-attachment__verdict"></span></span></button>'

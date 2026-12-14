@@ -143,6 +143,9 @@ class InboxMimeParser
 				}
 				continue;
 			}
+			if (self::addTnefFiles($message, $content, $name)) {
+				continue;
+			}
 			if (preg_match('/\.msg$/i', $name) && self::kind($content) === 'ole') {
 				// Outlook mail attached to the mail
 				$message->addAttachment($name, $content, $mime, '', 0, 0, $reversed);
@@ -167,6 +170,40 @@ class InboxMimeParser
 		self::markInline($message);
 
 		return $message;
+	}
+
+	/**
+	 * Files of a « winmail.dat » (TNEF of Outlook and Exchange) added as attachments of the mail, in place of the
+	 * container: the reader sees the PDF sent, not a file no one can open. The container stays when nothing is found
+	 * in it (body in rich text only), so that the mail does not look without attachment.
+	 *
+	 * @param InboxMessage $message   Mail (changed)
+	 * @param string       $content   Content of the attachment
+	 * @param string       $container Name of the attachment (winmail.dat most often)
+	 * @return bool True if the files replaced the container
+	 */
+	protected static function addTnefFiles(InboxMessage $message, $content, $container)
+	{
+		require_once __DIR__.'/inboxtnefparser.class.php';
+		if (!InboxTnefParser::isTnef($content)) {
+			return false;
+		}
+		$added = 0;
+		foreach (InboxTnefParser::files($content) as $f) {
+			if ($f['content'] === '' || strlen($f['content']) > self::MAX_ATTACHMENT_SIZE) {
+				continue;
+			}
+			// No trust from the container: a file of a winmail.dat is an attachment of a mail from outside like any other
+			// (antivirus, warnings, preview rules). Its Content-ID is dropped: a file cannot hide itself as a picture of
+			// the HTML body (the body of the TNEF, in rich text, is never shown). Nothing else of the TNEF is read (sender,
+			// subject, dates): the headers of the mail stay the only ones.
+			$message->addAttachment($f['name'], $f['content'], $f['mime'], '', 0, 0, $f['reversed']);
+			// Name of the container, shown on the tile
+			$message->attachments[count($message->attachments) - 1]['container'] = $container;
+			$added++;
+		}
+
+		return $added > 0;
 	}
 
 	/**

@@ -4451,6 +4451,7 @@ InboxUntrackedKnownToolConfirm = Berichte zu Mails, die von %s signiert sind, we
 InboxUntrackedKnownToolDone = Versandwerkzeug eingetragen: %s
 InboxAttSpoofedCopy = Kopie der betrügerischen Mail: auf nichts klicken
 InboxAttFraudShort = Betrügerische Kopie
+InboxAttFromContainer = aus %s
 InboxAttFraudTitle = Kopie der betrügerischen Mail
 InboxAttFraudText = Klicken Sie darin auf nichts und antworten Sie nicht. Ihre Links sind beim Öffnen deaktiviert.
 InboxAttBadgeFraud = %s betrügerische Kopie

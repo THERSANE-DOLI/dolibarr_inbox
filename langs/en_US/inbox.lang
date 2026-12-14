@@ -4451,6 +4451,7 @@ InboxUntrackedKnownToolConfirm = The reports of the mails signed by %s will no l
 InboxUntrackedKnownToolDone = Sending tool declared: %s
 InboxAttSpoofedCopy = Copy of the fraudulent mail: do not click anything
 InboxAttFraudShort = Fraudulent copy
+InboxAttFromContainer = from %s
 InboxAttFraudTitle = Copy of the fraudulent mail
 InboxAttFraudText = Do not click anything in it and do not reply. Its links are disabled when it opens.
 InboxAttBadgeFraud = %s fraudulent copy
