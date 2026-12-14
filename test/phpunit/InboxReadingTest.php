@@ -392,6 +392,29 @@ class InboxReadingTest extends InboxTestCase
 	}
 
 	/**
+	 * Charset of the ISO-8859 series written without its first dash (« iso8859-1 »): unknown to mbstring, the encoded
+	 * word of a subject stayed as is (a read receipt of Thunderbird: « =?iso8859-1?Q?Accus=E9_de_r=E9ception_(affich=E9)?= »)
+	 * and a body in iso8859-15 was read as ISO-8859-1 (« ¤ » in place of « € »)
+	 *
+	 * @return void
+	 */
+	public function testCharsetWithoutDash()
+	{
+		$this->assertSame('Accusé de réception (affiché) -Votre proposition',
+			InboxMimeParser::decodeWords('=?iso8859-1?Q?Accus=E9_de_r=E9ception_(affich=E9)?= -Votre proposition'));
+		$this->assertSame('Žluťoučký', InboxMimeParser::decodeWords('=?ISO8859-2?Q?=AElu=BBou=E8k=FD?='));
+		$this->assertSame('100 €', InboxMimeParser::decodeWords('=?iso_8859_15?Q?100_=A4?='));
+		$this->assertSame('café 100 €', InboxMimeParser::toUtf8("caf\xE9 100 \xA4", 'iso8859-15'));
+		$this->assertSame('Re: =?iso8859-99?Q?caf=E9?=', InboxMimeParser::decodeWords('Re: =?iso8859-99?Q?caf=E9?='), 'no such charset: word kept');
+		$raw = "Message-ID: <reading-iso8859@inbox-test.invalid>\r\nFrom: a@inbox-test.invalid\r\nTo: ".self::BOX
+			."\r\nSubject: =?iso8859-1?Q?Accus=E9_de_r=E9ception_(affich=E9)?= -Votre proposition\r\nDate: ".date('r')
+			."\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=iso8859-15\r\nContent-Transfer-Encoding: 8bit\r\n\r\nTotal 100 \xA4\r\n";
+		$message = InboxMimeParser::parse($raw);
+		$this->assertSame('Accusé de réception (affiché) -Votre proposition', $message->subject);
+		$this->assertSame('Total 100 €', trim($message->bodyText));
+	}
+
+	/**
 	 * A subject with « ; » is read whole: plain, encoded, folded
 	 *
 	 * @return void
