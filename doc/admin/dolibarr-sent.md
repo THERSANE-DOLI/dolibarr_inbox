@@ -15,7 +15,7 @@ The emails written in Inbox are sent by Inbox, not by Dolibarr: they keep their 
 ## Linked to the record
 
 The copy is linked to the record the email is sent from: third party, contact, proposal, order, invoice, shipment,
-intervention, project, ticket, supplier proposal, supplier order, supplier invoice. It is shown in the tab « Mails »
+intervention, project, ticket, supplier proposal, supplier order, supplier invoice. It is shown in the tab « Emails »
 of the record, and the answers of the correspondent are linked too, as they join the conversation.
 
 Inbox never guesses the record: Dolibarr gives it with the email.
@@ -29,7 +29,7 @@ Inbox never guesses the record: Dolibarr gives it with the email.
   linked.
 
 No link is made when no copy is filed, nor to a record the user who sends may not read. Until the next synchronisation
-of the mailbox, the tab « Mails » says that the email can not be opened yet.
+of the mailbox, the tab « Emails » says that the email can not be opened yet.
 
 ## The setting
 

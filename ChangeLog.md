@@ -1,7 +1,7 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
 - NEW: a mail sent by Dolibarr from a record (invoice, proposal, ticket...) is linked to this record :   1.181.0
-  - shown in the tab « Mails » of the record, and the answers follow by the conversation; only the mails whose copy is
+  - shown in the tab « Emails » of the record, and the answers follow by the conversation; only the mails whose copy is
     in the Sent folder of a mailbox, so the setting « Emails sent by Dolibarr » of the mailbox decides.
   - cards, mass sending (each record of a mail sent for several), answers and notifications of the tickets, reminders.
 
