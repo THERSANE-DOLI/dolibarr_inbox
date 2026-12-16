@@ -24,6 +24,7 @@
 require __DIR__.'/inbox_ajax.inc.php';
 dol_include_once('/inbox/class/inboxreader.class.php');
 dol_include_once('/inbox/class/inboxlink.class.php');
+dol_include_once('/inbox/class/inboxlinkevent.class.php');
 dol_include_once('/inbox/class/inboxnote.class.php');
 dol_include_once('/inbox/class/inboxcontactmatcher.class.php');
 dol_include_once('/inbox/class/inboxcounterpart.class.php');
@@ -86,18 +87,20 @@ function inboxDolibarrSenderProven(InboxReader $reader, array $headers)
 /**
  * The mail asked, readable by the user (else 404)
  *
+ * @param int|null $id Mail, null for the one of the request
  * @return InboxReader
  */
-function inboxDolibarrMail()
+function inboxDolibarrMail($id = null)
 {
 	global $db, $user, $langs;
 
+	$id = $id === null ? (int) inboxAjaxParam('id', 'int') : (int) $id;
 	// Protected mailbox (1.89.0): no link, note, piece nor thirdparty from its mails (D1)
-	if (InboxLive::isMail((int) inboxAjaxParam('id', 'int'))) {
+	if (InboxLive::isMail($id)) {
 		inboxAjaxReply(array('error' => $langs->transnoentities('InboxProtectNoDolibarr'), 'code' => 'protected'), 403);
 	}
 	$reader = new InboxReader($db);
-	if (!$reader->load($user, (int) inboxAjaxParam('id', 'int'))) {
+	if (!$reader->load($user, $id)) {
 		inboxAjaxNotFound();
 	}
 
@@ -471,6 +474,10 @@ switch ($action) {
 
 	case 'link':
 		$reader = inboxDolibarrMail();
+		// Undo of « Unlink » on several mails of the conversation (1.182.0): the others in the same gesture, each one
+		// checked before any link is made
+		$mails = inboxAjaxParam('mails', 'none');
+		$alsoReaders = array_map('inboxDolibarrMail', is_array($mails) ? array_slice(array_unique(array_filter(array_map('intval', $mails))), 0, InboxThreadLink::MAX_MAILS) : array());
 		$refId = $refs->fetchOrCreate($reader->row, $user);
 		if ($refId <= 0) {
 			inboxDolibarrFail($refs->error ?: 'InboxErrorNoMessageId');
@@ -482,10 +489,22 @@ switch ($action) {
 		if ($id < 0) {
 			inboxDolibarrFail($linker->error);
 		}
+		$made = $linker->created ? 1 : 0;
+		foreach ($alsoReaders as $also) {
+			$otherRef = $refs->fetchOrCreate($also->row, $user);
+			if ($otherRef <= 0 || $linker->link($otherRef, $type, $element, $user) < 0) {
+				inboxDolibarrFail($otherRef <= 0 ? ($refs->error ?: 'InboxErrorNoMessageId') : $linker->error);
+			}
+			$made += $linker->created ? 1 : 0;
+		}
 		// « Link also the other mails of the conversation » (1.73.0), ticked by default
 		$others = 0;
 		if ((int) inboxAjaxParam('thread', 'int') === 1) {
 			$others = max(0, (new InboxThreadLink($db))->linkThread($user, $reader->row, $type, $element));
+		}
+		// Told in the events of the piece when the setting asks it (1.182.0): once for the gesture, never for a link already there
+		if ($made + $others > 0) {
+			(new InboxLinkEvent($db))->linked($user, $refId, $type, $element, $made + $others - 1);
 		}
 		inboxAjaxReply(array('link' => $id, 'others' => $others));
 		// no break
@@ -495,13 +514,23 @@ switch ($action) {
 		// A piece linked to several mails of the conversation (1.168.1): all its links at once, each one checked
 		$ids = inboxAjaxParam('links', 'none');
 		$ids = is_array($ids) && $ids ? array_slice(array_unique(array_filter(array_map('intval', $ids))), 0, 200) : array((int) inboxAjaxParam('link', 'int'));
+		$linkEvent = new InboxLinkEvent($db);
+		$before = $linkEvent->linksOf($ids);
+		$gone = array();
 		$done = 0;
 		foreach ($ids as $linkId) {
-			if ($linker->unlink($linkId, $user) < 0) {
+			$res = $linker->unlink($linkId, $user);
+			if ($res < 0) {
+				// The ones already removed are told all the same
+				$linkEvent->unlinked($user, $gone);
 				inboxDolibarrFail($linker->error);
+			}
+			if ($res > 0 && isset($before[$linkId])) {
+				$gone[] = $before[$linkId];
 			}
 			$done++;
 		}
+		$linkEvent->unlinked($user, $gone);
 		inboxAjaxReply(array('done' => $done));
 		// no break
 

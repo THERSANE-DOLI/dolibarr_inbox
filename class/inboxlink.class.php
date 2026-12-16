@@ -37,6 +37,9 @@ class InboxLink
 	/** @var string */
 	public $error = '';
 
+	/** @var bool The last call of link() made the link: false when it was already there (1.182.0) */
+	public $created = false;
+
 	/**
 	 * @param DoliDB $db Database handler
 	 */
@@ -61,6 +64,7 @@ class InboxLink
 		global $conf;
 
 		$this->error = '';
+		$this->created = false;
 		$type = substr(preg_replace('/[^a-z0-9_@]/i', '', (string) $type), 0, 64);
 		if ((int) $mailrefId <= 0 || $type === '' || (int) $elementId <= 0) {
 			$this->error = 'Bad parameters';
@@ -91,6 +95,7 @@ class InboxLink
 			return -1;
 		}
 		$id = (int) $this->db->last_insert_id($p.'inbox_link');
+		$this->created = true;
 		if (!$notrigger) {
 			$this->trigger('INBOX_LINK_CREATE', $user, array('link' => $id, 'mailref' => (int) $mailrefId, 'element_type' => $type, 'fk_element' => (int) $elementId, 'origin' => (string) $origin));
 		}

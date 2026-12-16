@@ -2168,6 +2168,14 @@ InboxBounceServerSaid = Antwort des entfernten Servers, nicht geprüft: „%s“
 InboxNotifBounce = Mail nicht zugestellt an %s
 InboxNotifType_bounce = Eine von mir gesendete Mail wurde nicht zugestellt
 InboxEventNotDelivered = Mail nicht zugestellt an %s: %s
+# Events of the links (1.182.0)
+InboxEventMailLinked = Mail verknüpft: %s
+InboxEventMailUnlinked = Mailverknüpfung gelöst: %s
+InboxEventLinkFrom = Von: %s
+InboxEventLinkDate = Datum: %s
+InboxEventLinkMessageId = Message-ID: %s
+InboxEventLinkOther = Und %s weitere Mail der Konversation
+InboxEventLinkOthers = Und %s weitere Mails der Konversation
 InboxDraftsCount = %s Entwurf/Entwürfe
 InboxImageToolbar = Bild
 InboxImageSizeOf = %s der Originalgröße
@@ -3907,6 +3915,11 @@ InboxConsumersSetupAsks = Fragt an
 InboxConsumersSetupDeclared = Module, die sich anmelden
 InboxConsumersSetupCounts = Postfächer: %s aktiv, %s im Test, %s pausiert
 InboxConsumersSetupWhere = Anzahl der Postfächer je Modul. Die Erlaubnisse werden in der Karte jedes Postfachs erteilt.
+# Events of the links (1.182.0)
+InboxLinkEventSetupTitle = Mit Datensätzen verknüpfte Mails
+InboxLinkEventSetupSwitch = Ein Ereignis am Datensatz schreiben, wenn ein Benutzer eine Mail verknüpft oder die Verknüpfung löst
+InboxLinkEventSetupHelp = Ein Ereignis im Kalender des Datensatzes: wer, wann, mit Betreff, Absender und Datum der Mail. Standardmäßig ausgeschaltet: Dieses Ereignis lesen alle, die den Datensatz sehen, auch ohne Zugriff auf das Postfach. Für ein mit seinem Inhalt geschütztes Postfach wird nichts geschrieben.
+InboxLinkEventSetupNoAgenda = Das Modul Ereignisse/Kalender ist nicht aktiviert: Bis dahin wird nichts geschrieben.
 
 # An abonnierte Module übergebene E-Mails (1.146.0)
 InboxCronConsumers = Inbox: an abonnierte Module übergebene E-Mails
@@ -4072,6 +4085,8 @@ InboxDocTitle_mailto_links = Mail-Links (mailto)
 InboxDocDesc_mailto_links = In Dolibarr, auf Websites oder in anderen Programmen angeklickte E-Mail-Adressen in Inbox öffnen
 InboxDocTitle_dolibarr_sent = Von Dolibarr gesendete Mails in Gesendet
 InboxDocDesc_dolibarr_sent = Die von der Adresse eines Postfachs gesendeten Tickets, Angebote und Rechnungen in seinem Ordner Gesendet, die Antworten in derselben Konversation
+InboxDocTitle_link_event = Ereignisse der Verknüpfungen
+InboxDocDesc_link_event = Wer eine Mail verknüpft oder die Verknüpfung gelöst hat, in den Ereignissen des Datensatzes
 InboxDocTitle_conversations = Unterhaltungen: neuer Betreff, neue Unterhaltung
 InboxDocDesc_conversations = Ein neuer Betreff als Antwort öffnet eine eigene Unterhaltung; Unterhaltungen von Hand trennen oder zusammenführen; Verknüpfungen folgen dem Betreff
 InboxDocTitle_views = Ansichten: die Postfächer jeder Ansicht

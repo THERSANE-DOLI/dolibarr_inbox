@@ -2168,6 +2168,14 @@ InboxBounceServerSaid = Respuesta del servidor remoto, sin verificar: «%s»
 InboxNotifBounce = Correo no entregado a %s
 InboxNotifType_bounce = Un correo que envié no se entregó
 InboxEventNotDelivered = Correo no entregado a %s: %s
+# Events of the links (1.182.0)
+InboxEventMailLinked = Correo vinculado: %s
+InboxEventMailUnlinked = Correo desvinculado: %s
+InboxEventLinkFrom = De: %s
+InboxEventLinkDate = Fecha: %s
+InboxEventLinkMessageId = Message-ID: %s
+InboxEventLinkOther = Y %s correo más de la conversación
+InboxEventLinkOthers = Y %s correos más de la conversación
 InboxDraftsCount = %s borrador(es)
 InboxImageToolbar = Imagen
 InboxImageSizeOf = %s del tamaño original
@@ -3907,6 +3915,11 @@ InboxConsumersSetupAsks = Solicita
 InboxConsumersSetupDeclared = Módulos que se declaran
 InboxConsumersSetupCounts = Buzones: %s activos, %s en prueba, %s en pausa
 InboxConsumersSetupWhere = Número de buzones por módulo. Las autorizaciones se dan en la ficha de cada buzón.
+# Events of the links (1.182.0)
+InboxLinkEventSetupTitle = Correos vinculados a las fichas
+InboxLinkEventSetupSwitch = Escribir un evento en la ficha cuando un usuario vincula o desvincula un correo
+InboxLinkEventSetupHelp = Un evento en la agenda de la ficha: quién, cuándo, con el asunto, el remitente y la fecha del correo. Desactivado por defecto: este evento lo leen todos los que ven la ficha, incluso sin acceso al buzón. No se escribe nada para un buzón protegido con su contenido.
+InboxLinkEventSetupNoAgenda = El módulo Eventos/Agenda no está activado: no se escribe nada hasta que lo esté.
 
 # Correos dados a los módulos suscritos (1.146.0)
 InboxCronConsumers = Inbox: correos dados a los módulos suscritos
@@ -4072,6 +4085,8 @@ InboxDocTitle_mailto_links = Enlaces de correo (mailto)
 InboxDocDesc_mailto_links = Abrir en Inbox las direcciones de correo pulsadas en Dolibarr, en los sitios o en los otros programas
 InboxDocTitle_dolibarr_sent = Correos enviados por Dolibarr en Enviados
 InboxDocDesc_dolibarr_sent = Los tickets, presupuestos y facturas enviados desde la dirección de un buzón en su carpeta Enviados, las respuestas en la misma conversación
+InboxDocTitle_link_event = Eventos de los vínculos
+InboxDocDesc_link_event = Quién vinculó o desvinculó un correo, en los eventos de la ficha
 InboxDocTitle_conversations = Conversaciones: nuevo asunto, nueva conversación
 InboxDocDesc_conversations = Un nuevo asunto enviado como respuesta abre su propia conversación; separar o volver a unir conversaciones a mano; vínculos que siguen el asunto
 InboxDocTitle_views = Vistas: los buzones que reúne cada una

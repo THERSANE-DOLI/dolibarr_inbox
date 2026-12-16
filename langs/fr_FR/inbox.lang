@@ -2168,6 +2168,14 @@ InboxBounceServerSaid = Réponse du serveur distant, non vérifiée : « %s »
 InboxNotifBounce = Mail non distribué à %s
 InboxNotifType_bounce = Un mail que j'ai envoyé n'a pas été distribué
 InboxEventNotDelivered = Mail non distribué à %s : %s
+# Events of the links (1.182.0)
+InboxEventMailLinked = Mail lié : %s
+InboxEventMailUnlinked = Mail délié : %s
+InboxEventLinkFrom = De : %s
+InboxEventLinkDate = Date : %s
+InboxEventLinkMessageId = Message-ID : %s
+InboxEventLinkOther = Et %s autre mail de la conversation
+InboxEventLinkOthers = Et %s autres mails de la conversation
 InboxDraftsCount = %s brouillon(s)
 InboxImageToolbar = Image
 InboxImageSizeOf = %s de la taille d'origine
@@ -3907,6 +3915,11 @@ InboxConsumersSetupAsks = Demande
 InboxConsumersSetupDeclared = Modules qui se déclarent
 InboxConsumersSetupCounts = Boîtes : %s actives, %s en test, %s en pause
 InboxConsumersSetupWhere = Nombre de boîtes pour chaque module. Les autorisations se donnent dans la fiche de chaque boîte.
+# Events of the links (1.182.0)
+InboxLinkEventSetupTitle = Mails liés aux fiches
+InboxLinkEventSetupSwitch = Écrire un événement sur la fiche quand un utilisateur lie ou délie un mail
+InboxLinkEventSetupHelp = Un événement dans l'agenda de la fiche : qui, quand, avec le sujet, l'expéditeur et la date du mail. Désactivé par défaut : cet événement est lu par tous ceux qui voient la fiche, même sans accès à la boîte. Rien n'est écrit pour une boîte protégée avec son contenu.
+InboxLinkEventSetupNoAgenda = Le module Événements/Agenda n'est pas activé : rien n'est écrit tant qu'il ne l'est pas.
 
 # Mails donnés aux modules abonnés (1.146.0)
 InboxCronConsumers = Inbox : mails donnés aux modules abonnés
@@ -4072,6 +4085,8 @@ InboxDocTitle_mailto_links = Liens de mail (mailto)
 InboxDocDesc_mailto_links = Ouvrir dans Inbox les adresses mail cliquées dans Dolibarr, dans les sites ou dans les autres logiciels
 InboxDocTitle_dolibarr_sent = Mails envoyés par Dolibarr dans Envoyés
 InboxDocDesc_dolibarr_sent = Les tickets, propositions et factures envoyés depuis l'adresse d'une boîte dans son dossier Envoyés, les réponses dans la même conversation
+InboxDocTitle_link_event = Événements des liens
+InboxDocDesc_link_event = Qui a lié ou délié un mail, dans les événements de la fiche
 InboxDocTitle_conversations = Conversations : nouvel objet, nouvelle conversation
 InboxDocDesc_conversations = Un nouvel objet envoyé en réponse ouvre sa propre conversation ; séparer ou rattacher des conversations à la main ; liens qui suivent l'objet
 InboxDocTitle_views = Vues : les boîtes que chacune réunit

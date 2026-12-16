@@ -7940,9 +7940,7 @@
 			if (l) {
 				const mails = [...new Set((l.mails || [l.mail]).map(m => m || mailId))];
 				toast(t('InboxUnlinked', l.ref || l.kind), { action: t('InboxUndo'), onAction: async () => {
-					for (const m of mails) {
-						await post('dolibarr', 'link', { id: m, type: l.type, element: l.id });
-					}
+					await post('dolibarr', 'link', { id: mails[0], mails: mails.slice(1), type: l.type, element: l.id });
 					loadDolibar(box);
 				} });
 			}

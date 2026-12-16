@@ -2168,6 +2168,14 @@ InboxBounceServerSaid = Answer of the remote server, not checked: "%s"
 InboxNotifBounce = Email not delivered to %s
 InboxNotifType_bounce = An email I sent was not delivered
 InboxEventNotDelivered = Email not delivered to %s: %s
+# Events of the links (1.182.0)
+InboxEventMailLinked = Email linked: %s
+InboxEventMailUnlinked = Email unlinked: %s
+InboxEventLinkFrom = From: %s
+InboxEventLinkDate = Date: %s
+InboxEventLinkMessageId = Message-ID: %s
+InboxEventLinkOther = And %s other email of the conversation
+InboxEventLinkOthers = And %s other emails of the conversation
 InboxDraftsCount = %s draft(s)
 InboxImageToolbar = Picture
 InboxImageSizeOf = %s of the original size
@@ -3907,6 +3915,11 @@ InboxConsumersSetupAsks = Asks
 InboxConsumersSetupDeclared = Modules that declare themselves
 InboxConsumersSetupCounts = Mailboxes: %s active, %s in test, %s paused
 InboxConsumersSetupWhere = Count of mailboxes for each module. The authorizations are given in the card of each mailbox.
+# Events of the links (1.182.0)
+InboxLinkEventSetupTitle = Emails linked to the records
+InboxLinkEventSetupSwitch = Write an event on the record when a user links or unlinks an email
+InboxLinkEventSetupHelp = An event in the agenda of the record: who, when, with the subject, the sender and the date of the email. Off by default: this event is read by everyone who sees the record, even without access to the mailbox. Nothing is written for a mailbox protected with its content.
+InboxLinkEventSetupNoAgenda = The Events/Agenda module is not enabled: nothing is written until it is.
 
 # Mails given to the modules subscribed (1.146.0)
 InboxCronConsumers = Inbox: mails given to the modules subscribed
@@ -4072,6 +4085,8 @@ InboxDocTitle_mailto_links = Email links (mailto)
 InboxDocDesc_mailto_links = Open the email addresses clicked in Dolibarr, in the sites or in the other programs in Inbox
 InboxDocTitle_dolibarr_sent = Emails sent by Dolibarr in Sent
 InboxDocDesc_dolibarr_sent = The tickets, proposals and invoices sent from the address of a mailbox in its Sent folder, the answers in the same conversation
+InboxDocTitle_link_event = Events of the links
+InboxDocDesc_link_event = Who linked or unlinked an email, in the events of the record
 InboxDocTitle_conversations = Conversations: new subject, new conversation
 InboxDocDesc_conversations = A new subject sent as an answer opens a conversation of its own; separate or join conversations by hand; links that follow the subject
 InboxDocTitle_views = Views: the mailboxes each one gathers

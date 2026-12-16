@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: an event on the record when a user links or unlinks an email, if the setting asks it :   1.182.0
+  - Setup of the module, section « Emails linked to the records », off by default: the event carries the subject and
+    the sender of the email, read by everyone who sees the record. Nothing for a mailbox protected with its content.
+  - one event for a whole conversation, with the number of its emails; « Undo » of an unlinking makes one call only.
+
 - FIX: a subject in « iso8859-1 » (charset written without its first dash) is no longer shown encoded :   1.180.2
   - « =?iso8859-1?Q?Accus=E9_de_r=E9ception?= » (read receipts of Thunderbird) stayed as is in the list and the answer.
   - the names ISO8859-n and ISO_8859_n are read as ISO-8859-n: subjects, names and bodies (no more « ¤ » for « € »).
