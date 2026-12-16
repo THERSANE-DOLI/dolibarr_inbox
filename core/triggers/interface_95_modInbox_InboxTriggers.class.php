@@ -78,6 +78,17 @@ class InterfaceInboxTriggers extends DolibarrTriggers
 		if ($action === 'USER_DELETE' || $action === 'USERGROUP_DELETE') {
 			return $this->forget($action === 'USER_DELETE' ? 'fk_user' : 'fk_usergroup', (int) $object->id, $user);
 		}
+		// A piece sent by mail by Dolibarr: the copy of this mail in a mailbox is linked to it (1.181.0). The mail left: an
+		// error here never makes the sending fail
+		if (substr($action, -11) === '_SENTBYMAIL' && is_object($object)) {
+			try {
+				dol_include_once('/inbox/class/inboxdolibarrsent.class.php');
+				(new InboxSentLink($this->db))->sentByMail($object);
+			} catch (Throwable $e) {
+				dol_syslog(__METHOD__.' '.get_class($e).' '.$e->getMessage(), LOG_WARNING);
+			}
+			return 0;
+		}
 		// A piece created from a mail (« Create ▾ », 1.14.0): linked to it, the .eml in its documents when asked
 		if (substr($action, -7) === '_CREATE' && !empty($_SESSION['inbox_create_intents'])) {
 			dol_include_once('/inbox/class/inboxcreate.class.php');

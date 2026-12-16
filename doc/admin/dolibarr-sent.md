@@ -7,9 +7,29 @@ it, marked read, in the Sent folder of that mailbox, as if it had been written i
 
 - the conversation shows both sides: the answer of the customer joins the email it answers (same Message-ID);
 - when Dolibarr answers an email of the mailbox (In-Reply-To), that email is marked « Answered »;
-- the copy is the email as it left, without its hidden copies (Bcc), that the other users of the mailbox would see.
+- the copy is the email as it left, without its hidden copies (Bcc), that the other users of the mailbox would see;
+- the email is linked to the record it is sent from (see below).
 
 The emails written in Inbox are sent by Inbox, not by Dolibarr: they keep their own copy, never a second one.
+
+## Linked to the record
+
+The copy is linked to the record the email is sent from: third party, contact, proposal, order, invoice, shipment,
+intervention, project, ticket, supplier proposal, supplier order, supplier invoice. It is shown in the tab « Mails »
+of the record, and the answers of the correspondent are linked too, as they join the conversation.
+
+Inbox never guesses the record: Dolibarr gives it with the email.
+
+- An email sent from a card is linked to this card.
+- A mass sending links each record to its email. One email for several records of a third party is linked to the
+  third party and to each of them.
+- The answers and the notifications of a ticket are linked to the ticket.
+- The automatic reminder of a customer invoice is linked when it is sent to the third party of the invoice or to one
+  of its contacts. Dolibarr marks the reminders of the supplier invoices the same way: sent to anyone else, nothing is
+  linked.
+
+No link is made when no copy is filed, nor to a record the user who sends may not read. Until the next synchronisation
+of the mailbox, the tab « Mails » says that the email can not be opened yet.
 
 ## The setting
 
@@ -70,3 +90,14 @@ needed for this: it adds a hidden copy to every email, received unread in the In
 
 A module that sends with `CMailFile` from the address of a mailbox has nothing to do: the hook `sendMailAfter`
 (context `mail`) of Inbox files the copy. A mail sent by another way than `CMailFile` is not seen.
+
+The link comes from the track id of `CMailFile` for the records of the core (`pro12`, `tic42`...), and from the triggers
+`*_SENTBYMAIL` for every type of record, the ones declared by a module (hook `inboxElementTypes`) included: call yours
+after the sending, with the Message-ID in the context of the object, as the core does in `actions_sendmails.inc.php`:
+
+```php
+$object->context['email_msgid'] = $mailfile->msgid;
+$object->call_trigger('MYOBJECT_SENTBYMAIL', $user);
+```
+
+The links have the origin `dolibarr` (`InboxSentLink`), and the trigger `INBOX_LINK_CREATE` is called for each one.

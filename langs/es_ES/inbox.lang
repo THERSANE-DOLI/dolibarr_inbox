@@ -1191,6 +1191,7 @@ InboxErrorNoteEmpty = La nota está vacía
 # Tab Mails of the cards (1.13.0)
 InboxMailsTab = Correos
 InboxMailGoneEverywhere = Correo ausente de las carpetas seguidas
+InboxMailSentNotIndexed = Enviado por Dolibarr, se abrirá tras la próxima sincronización del buzón
 InboxLastSeenIn = (visto por última vez en %s)
 InboxMailGoneSince = Eliminado del servidor el %s
 InboxMailGoneForgetOn = (olvidado el %s si no vuelve)
@@ -2184,7 +2185,7 @@ InboxSentCopy_server = Hecha por el servidor de envío
 InboxSentCopyHelp = Algunos servidores de envío guardan ellos mismos una copia de cada correo enviado: inbox entonces no añade una segunda. Automática reconoce los más comunes.
 InboxDolibarrSent = Correos enviados por Dolibarr
 InboxDolibarrSentOn = Guardar en Enviados los correos que Dolibarr envía desde esta dirección
-InboxDolibarrSentHelp = Tickets, presupuestos, facturas, notificaciones… enviados por Dolibarr mismo desde esta dirección o desde una de sus identidades (un perfil de remitente de Dolibarr, por ejemplo): una copia, marcada como leída, en la carpeta Enviados, para que las respuestas entren en la conversación. Nunca el e-mailing masivo ni las nuevas contraseñas, ni cuando el servidor de envío de Dolibarr guarda él mismo la copia.
+InboxDolibarrSentHelp = Tickets, presupuestos, facturas, notificaciones… enviados por Dolibarr mismo desde esta dirección o desde una de sus identidades (un perfil de remitente de Dolibarr, por ejemplo): una copia, marcada como leída, en la carpeta Enviados, para que las respuestas entren en la conversación. Nunca el e-mailing masivo ni las nuevas contraseñas, ni cuando el servidor de envío de Dolibarr guarda él mismo la copia. El correo se vincula al objeto desde el que sale (factura, ticket…), y sus respuestas lo siguen.
 InboxTemplatesAllTypes = Plantillas de Dolibarr para todos los tipos
 InboxVarsRecipient = Destinatario:
 InboxTemplateLang = Idioma

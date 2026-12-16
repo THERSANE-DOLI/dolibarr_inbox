@@ -1191,6 +1191,7 @@ InboxErrorNoteEmpty = Die Notiz ist leer
 # Tab Mails of the cards (1.13.0)
 InboxMailsTab = Mails
 InboxMailGoneEverywhere = Mail nicht in den verfolgten Ordnern
+InboxMailSentNotIndexed = Von Dolibarr gesendet, lässt sich nach der nächsten Synchronisierung des Postfachs öffnen
 InboxLastSeenIn = (zuletzt gesehen in %s)
 InboxMailGoneSince = Am %s vom Server entfernt
 InboxMailGoneForgetOn = (vergessen am %s, wenn sie nicht zurückkommt)
@@ -2184,7 +2185,7 @@ InboxSentCopy_server = Vom Postausgangsserver erstellt
 InboxSentCopyHelp = Manche Postausgangsserver legen selbst eine Kopie jeder gesendeten Mail ab: inbox fügt dann keine zweite hinzu. Automatisch erkennt die gängigsten.
 InboxDolibarrSent = Von Dolibarr gesendete Mails
 InboxDolibarrSentOn = Die Mails, die Dolibarr von dieser Adresse sendet, in Gesendet ablegen
-InboxDolibarrSentHelp = Tickets, Angebote, Rechnungen, Benachrichtigungen… von Dolibarr selbst von dieser Adresse oder einer ihrer Identitäten gesendet (zum Beispiel ein Absenderprofil von Dolibarr): eine Kopie, als gelesen markiert, im Ordner Gesendet, damit die Antworten in die Konversation kommen. Nie die Massen-E-Mails und nie die neuen Passwörter, und nicht, wenn der Postausgangsserver von Dolibarr die Kopie selbst ablegt.
+InboxDolibarrSentHelp = Tickets, Angebote, Rechnungen, Benachrichtigungen… von Dolibarr selbst von dieser Adresse oder einer ihrer Identitäten gesendet (zum Beispiel ein Absenderprofil von Dolibarr): eine Kopie, als gelesen markiert, im Ordner Gesendet, damit die Antworten in die Konversation kommen. Nie die Massen-E-Mails und nie die neuen Passwörter, und nicht, wenn der Postausgangsserver von Dolibarr die Kopie selbst ablegt. Die Mail wird mit dem Objekt verknüpft, von dem sie gesendet wird (Rechnung, Ticket…), und ihre Antworten folgen.
 InboxTemplatesAllTypes = Vorlagen von Dolibarr für alle Typen
 InboxVarsRecipient = Empfänger:
 InboxTemplateLang = Sprache
