@@ -21,7 +21,7 @@ Rules:
    job (the editors of inbox clean theirs).
 6. A flaw found in the display of a page of the core gives a pull request to the core, not one more filter in inbox.
 
-Libraries (unchanged copies, update scripts in `dev/`): DOMPurify 3.4.17 in `js/vendor/dompurify/`, HTMLPurifier
+Libraries (unchanged copies, update scripts in `dev/`): DOMPurify 3.5.1 in `js/vendor/dompurify/`, HTMLPurifier
 4.19.1 in `lib/vendor/htmlpurifier/` (loaded only by `InboxSafe::html()`, definition cache in
 `documents/inbox/temp/htmlpurifier`). The day inbox moves to the core, they go to the folders of the libraries of
 the core: `grep -rn "TODO core:"` lists what to change.
