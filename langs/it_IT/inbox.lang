@@ -616,6 +616,7 @@ InboxFilterAttachment = Con allegato
 InboxFilterFlagged = Speciali
 InboxFilterFolders = Filtra le cartelle
 InboxFilterUnread = Non letti
+InboxFilterUnreadOnly = Solo non letti
 InboxFlagged = Speciale
 InboxFolderEmpty = Nessuna e-mail in %s
 InboxFolders = Cartelle

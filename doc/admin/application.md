@@ -116,3 +116,13 @@ mail program opens. Inbox takes the files out and shows them in place of it, eac
   has no HTML part of its own, the HTML body of the container is shown instead, cleaned as any HTML body (scripts,
   remote pictures, links). Its pictures are hidden from the attachments, as the pictures of any body.
 - A `winmail.dat` holding no file (body in rich text only) stays as it is.
+
+## Unread only, from the order of the list (1.184.0)
+
+The menu of the order of the list (the words of the order above the list, « Newest first » or the order chosen, and
+the menu ⋯ of the list) ends with « Unread only »: one click shows only the unread emails, another click shows them
+all again.
+
+- It is the filter « Unread » of the search panel: its pill is shown in the search field, its cross takes it off, and
+  it stays on from one folder to the other, as the other filters of the search.
+- Not offered in the view Unread, which holds the unread emails only.
