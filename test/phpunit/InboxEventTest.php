@@ -286,11 +286,17 @@ class InboxEventTest extends InboxTestCase
 		$events = new InboxEvent($this->db);
 		$id = $events->emit($devis->id, 'folder', array(), 1);
 		$this->assertContains($id, array_column(InboxEvent::since($this->db, 1, 0, array($devis->id), 0)['events'], 'id'), 'cursor 0: from the first event of the journal');
-		$r = InboxEvent::since($this->db, 1, 0, array($devis->id), $id - InboxEvent::MAX_SCAN - 1);
-		$this->assertTrue($r['reset'], 'too far behind (or events forgotten): read again');
+		// The next event is numbered MAX_SCAN + 1 further: a young test database has fewer events than MAX_SCAN, and a
+		// cursor below 1 means « the journal was empty at the start »
+		$next = $events->emit($devis->id, 'folder', array(), 1);
+		$far = $id + InboxEvent::MAX_SCAN + 1;
+		$this->assertGreaterThan($id, $next);
+		$this->assertNotFalse($this->db->query("UPDATE ".$this->db->prefix()."inbox_event SET rowid = ".$far." WHERE rowid = ".((int) $next)), (string) $this->db->lasterror());
+		$r = InboxEvent::since($this->db, 1, 0, array($devis->id), $id);
+		$this->assertTrue($r['reset'], 'too far behind: read again');
 		$this->assertSame(array(), $r['events']);
-		$this->assertSame($id, $r['last']);
-		$this->assertSame(array(), InboxEvent::since($this->db, 1, 0, array($devis->id), $id + 1000)['events'], 'a cursor ahead: nothing');
+		$this->assertSame($far, $r['last']);
+		$this->assertSame(array(), InboxEvent::since($this->db, 1, 0, array($devis->id), $far + 1000)['events'], 'a cursor ahead: nothing');
 	}
 
 	/**

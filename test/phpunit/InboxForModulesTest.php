@@ -233,7 +233,8 @@ class InboxForModulesTest extends InboxTestCase
 		$hits = array();
 		$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
 		foreach ($it as $file) {
-			$path = substr((string) $file, strlen($root) + 1);
+			// Separators of Windows written as « / », as in the paths compared below
+			$path = str_replace('\\', '/', substr((string) $file, strlen($root) + 1));
 			if (preg_match('#^(analyses|\.git|dev/tabler)/#', $path) || $path === 'ChangeLog.md' || !preg_match('/\.(php|js|lang|sql|md|json|css)$/', $path) || $path === 'test/phpunit/InboxForModulesTest.php') {
 				continue;
 			}

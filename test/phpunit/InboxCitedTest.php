@@ -45,7 +45,7 @@ class InboxCitedTest extends InboxTestCase
 		global $conf;
 
 		parent::setUp();
-		$this->saved = array('modules' => $conf->modules, 'numbering' => $conf->global->COMMANDE_SUPPLIER_ADDON_NUMBER ?? null, 'dirs' => $conf->fournisseur ?? null);
+		$this->saved = array('modules' => $conf->modules, 'numbering' => $conf->global->COMMANDE_SUPPLIER_ADDON_NUMBER ?? null, 'install' => $conf->global->MAIN_VERSION_LAST_INSTALL ?? null, 'dirs' => $conf->fournisseur ?? null);
 		$dirs = new stdClass();
 		foreach (array('commande', 'facture') as $k) {
 			$dirs->$k = (object) array('dir_output' => DOL_DATA_ROOT.'/fournisseur/'.$k, 'dir_temp' => DOL_DATA_ROOT.'/fournisseur/'.$k.'/temp');
@@ -54,6 +54,8 @@ class InboxCitedTest extends InboxTestCase
 		$conf->modules['fournisseur'] = 'fournisseur';
 		$conf->modules['supplier_order'] = 'supplier_order';
 		$conf->global->COMMANDE_SUPPLIER_ADDON_NUMBER = 'mod_commande_fournisseur_muguet';
+		// The references of the test start with PO: muguet keeps its old prefix CF on a database installed before Dolibarr 5
+		$conf->global->MAIN_VERSION_LAST_INSTALL = DOL_VERSION;
 		if (!isset($this->admin->rights->fournisseur)) {
 			$this->admin->rights->fournisseur = new stdClass();
 		}
@@ -82,6 +84,11 @@ class InboxCitedTest extends InboxTestCase
 			unset($conf->global->COMMANDE_SUPPLIER_ADDON_NUMBER);
 		} else {
 			$conf->global->COMMANDE_SUPPLIER_ADDON_NUMBER = $this->saved['numbering'];
+		}
+		if ($this->saved['install'] === null) {
+			unset($conf->global->MAIN_VERSION_LAST_INSTALL);
+		} else {
+			$conf->global->MAIN_VERSION_LAST_INSTALL = $this->saved['install'];
 		}
 		InboxCited::reset();
 		parent::tearDown();
