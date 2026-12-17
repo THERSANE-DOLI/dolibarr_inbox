@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: libraries of the module updated, DOMPurify 3.5.1 and Tiptap 3.35.2 :   1.183.1
+  - DOMPurify (HTML cleaned in the browser) from 3.4.17 to 3.5.1: its security fixes are on options inbox does not use.
+  - Tiptap (editor of the writing) from 3.33.1 to 3.35.2: Backspace on Android, « Dr. » no longer starts a list.
+
 - NEW: a mail sent by Dolibarr from a record (invoice, proposal, ticket...) is linked to this record :   1.183.0
   - shown in the tab « Emails » of the record, and the answers follow by the conversation; only the mails whose copy is
     in the Sent folder of a mailbox, so the setting « Emails sent by Dolibarr » of the mailbox decides.
