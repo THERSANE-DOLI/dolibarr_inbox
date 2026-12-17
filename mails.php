@@ -44,6 +44,7 @@ if (!$res) {
  */
 
 dol_include_once('/inbox/class/inboxlink.class.php');
+dol_include_once('/inbox/class/inboxsentlink.class.php');
 dol_include_once('/inbox/class/inboxnote.class.php');
 dol_include_once('/inbox/class/inboxaccess.class.php');
 
@@ -92,7 +93,7 @@ $refIds = $linker->mailrefsOf($type, $id);
 $keys = array();
 $refRows = array();
 if ($refIds) {
-	$found = $db->getRows("SELECT rowid, message_id, subject, from_email, date_mail, last_account, last_folder".(InboxMailRef::hasDateGone($db) ? ", date_gone" : "")
+	$found = $db->getRows("SELECT rowid, message_id, subject, from_email, date_mail, origin, last_account, last_folder, date_creation".(InboxMailRef::hasDateGone($db) ? ", date_gone" : "")
 		." FROM ".$p."inbox_mailref WHERE rowid IN (".implode(',', $refIds).") LIMIT 50000");
 	foreach (is_array($found) ? $found : array() as $r) {
 		$refRows[(int) $r->rowid] = $r;
@@ -202,6 +203,10 @@ foreach ($gone as $r) {
 	// Gone from the server for sure (1.114.0): since when, and when its link is forgotten unless it comes back
 	$goneAt = !empty($r->date_gone) ? (int) $db->jdate($r->date_gone) : 0;
 	$state = $goneAt ? $langs->trans('InboxMailGoneSince', dol_print_date($goneAt, 'day')) : $langs->trans('InboxMailGoneEverywhere');
+	// Just sent by Dolibarr (1.183.0): its copy is in Sent, the next synchronisation puts it in the index
+	if (!$goneAt && (string) $r->origin === InboxSentLink::ORIGIN && (int) $db->jdate($r->date_creation) > dol_now() - 86400) {
+		$state = $langs->trans('InboxMailSentNotIndexed');
+	}
 	if ($goneAt && $goneDays['linked'] > 0) {
 		$state .= ' '.$langs->trans('InboxMailGoneForgetOn', dol_print_date($goneAt + $goneDays['linked'] * 86400, 'day'));
 	}

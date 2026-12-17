@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: a mail sent by Dolibarr from a record (invoice, proposal, ticket...) is linked to this record :   1.183.0
+  - shown in the tab « Emails » of the record, and the answers follow by the conversation; only the mails whose copy is
+    in the Sent folder of a mailbox, so the setting « Emails sent by Dolibarr » of the mailbox decides.
+  - cards, mass sending (each record of a mail sent for several), answers and notifications of the tickets, reminders.
+
 - NEW: an event on the record when a user links or unlinks an email, if the setting asks it :   1.182.0
   - Settings > General > Defaults, off by default: the event carries the subject and the sender of the email,
     read by everyone who sees the record. Nothing for a mailbox protected with its content.

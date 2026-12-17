@@ -23,6 +23,7 @@
 
 require_once __DIR__.'/inboxaccount.class.php';
 require_once __DIR__.'/connector/inboxconnectorfactory.class.php';
+require_once __DIR__.'/inboxsentlink.class.php';
 
 /**
  * Dolibarr sends its own mails with CMailFile (answers of tickets, proposals and invoices sent by mail, notifications...)
@@ -44,6 +45,8 @@ require_once __DIR__.'/connector/inboxconnectorfactory.class.php';
  * mailbox can be written only there, and no queue is needed. One connection per mailbox and per request (a list of
  * pieces sent by mail at once logs in once). The sending never waits for an error of the copy: written in the log
  * of Dolibarr only. The index gets the copy at the next synchronisation; its conversation is found in any order.
+ *
+ * A mail whose copy is in Sent is linked to the piece it was sent from (1.183.0, InboxSentLink).
  */
 class InboxDolibarrSent
 {
@@ -96,6 +99,7 @@ class InboxDolibarrSent
 	public function file($mail)
 	{
 		$this->error = '';
+		InboxSentLink::begin($mail);
 		$why = self::excluded($mail);
 		if ($why !== '') {
 			return $this->done('excluded', $why);
@@ -129,6 +133,7 @@ class InboxDolibarrSent
 		}
 		$host = self::hostOf($mail);
 		if (self::copyBySendingServer($account, $host)) {
+			(new InboxSentLink($this->db))->kept($mail, (int) $account->id);
 			return $this->done('server_copy', $from.' '.$host);
 		}
 		$raw = self::rawOf($mail);
@@ -159,6 +164,7 @@ class InboxDolibarrSent
 			return $this->done('failed', $from.' '.$detail);
 		}
 		$this->markAnswered($account, $connector, $raw);
+		(new InboxSentLink($this->db))->kept($mail, (int) $account->id);
 
 		return $this->done('filed', $from.' '.$folder);
 	}

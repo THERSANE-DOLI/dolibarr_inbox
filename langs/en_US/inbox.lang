@@ -1191,6 +1191,7 @@ InboxErrorNoteEmpty = The note is empty
 # Tab Mails of the cards (1.13.0)
 InboxMailsTab = Emails
 InboxMailGoneEverywhere = Email not found in the followed folders
+InboxMailSentNotIndexed = Sent by Dolibarr, can be opened after the next synchronisation of the mailbox
 InboxLastSeenIn = (seen last in %s)
 InboxMailGoneSince = Removed from the server on %s
 InboxMailGoneForgetOn = (forgotten on %s unless it comes back)
@@ -2192,7 +2193,7 @@ InboxSentCopy_server = Made by the sending server
 InboxSentCopyHelp = Some sending servers file a copy of every email sent themselves: inbox then does not add a second one. Automatic recognises the most common ones.
 InboxDolibarrSent = Emails sent by Dolibarr
 InboxDolibarrSentOn = File in Sent the emails Dolibarr sends from this address
-InboxDolibarrSentHelp = Tickets, proposals, invoices, notifications… sent by Dolibarr itself from this address or from one of its identities (a sender profile of Dolibarr, for example): a copy, marked read, in the Sent folder, so that the answers join the conversation. Never the mass emailing nor the new passwords, nor when the sending server of Dolibarr files the copy itself.
+InboxDolibarrSentHelp = Tickets, proposals, invoices, notifications… sent by Dolibarr itself from this address or from one of its identities (a sender profile of Dolibarr, for example): a copy, marked read, in the Sent folder, so that the answers join the conversation. Never the mass emailing nor the new passwords, nor when the sending server of Dolibarr files the copy itself. The email is linked to the record it is sent from (invoice, ticket…), and its answers follow.
 InboxTemplatesAllTypes = Templates of Dolibarr for every type
 InboxVarsRecipient = Recipient:
 InboxTemplateLang = Language
