@@ -4374,12 +4374,14 @@
 		main.innerHTML = skeleton();
 		let s;
 		let aiModule = 0;
+		let agenda = 1;
 		let editorInfo = { ckeditor: 0, module_label: '' };
 		try {
 			const g = await api('general', 'get');
 			s = g.settings;
 			s.locked = g.locked || [];
 			aiModule = g.ai_module;
+			agenda = g.agenda;
 			editorInfo = g.editor || editorInfo;
 		} catch (err) {
 			main.replaceChildren(errorBox(err, () => renderGeneral(main, parts)));
@@ -4422,6 +4424,11 @@
 			+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxThreadSplitSubject') + '</span><div>'
 			+ '<button type="button" class="ibx-switch ibx-js-gswitch" role="switch" data-switch="INBOX_THREAD_SPLIT_SUBJECT" aria-checked="' + (s.INBOX_THREAD_SPLIT_SUBJECT === '0' ? 'false' : 'true') + '" aria-label="' + th('InboxThreadSplitSubject') + '"></button>'
 			+ '<div class="ibx-formrow__help">' + th('InboxThreadSplitSubjectHelp') + '</div></div></div>'
+			// Events of the links (1.182.0), off by default: the subject and the sender go out of the mailbox
+			+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxLinkEventSetting') + '</span><div>'
+			+ '<button type="button" class="ibx-switch ibx-js-gswitch" role="switch" data-switch="INBOX_LINK_EVENT" aria-checked="' + (s.INBOX_LINK_EVENT === '1' ? 'true' : 'false') + '" aria-label="' + th('InboxLinkEventSetting') + '"></button>'
+			+ '<div class="ibx-formrow__help">' + th('InboxLinkEventSettingHelp') + '</div>'
+			+ (agenda ? '' : '<div class="ibx-formrow__help ibx-formrow__warn">' + ic('warning') + ' ' + th('InboxLinkEventNoAgenda') + '</div>') + '</div></div>'
 			+ '</div></section>'
 			// Editor of the writing (1.94.0): the one of inbox, or the CKEditor of Dolibarr (module FCKeditor on)
 			+ editorSection(s, editorInfo, title('editor'))

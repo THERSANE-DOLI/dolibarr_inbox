@@ -222,22 +222,6 @@ print '<span id="consumers"></span>';
 print $formSetup->generateOutput();
 print '<span class="opacitymedium">'.$langs->trans('InboxConsumersSetupWhere').'</span><br><br>';
 
-// Events of the links (1.182.0): off by default, the subject and the sender of a mail go out of the mailbox. Saved at
-// once by the ajax switch
-require_once '../class/inboxlinkevent.class.php';
-$formLinkEvent = new FormSetup($db);
-$item = $formLinkEvent->newItem('INBOX_LINK_EVENT_TITLE')->setAsTitle();
-$item->nameText = $langs->trans('InboxLinkEventSetupTitle');
-$item = $formLinkEvent->newItem(InboxLinkEvent::SETTING)->setAsYesNo();
-$item->nameText = $langs->trans('InboxLinkEventSetupSwitch');
-$item->helpText = $langs->trans('InboxLinkEventSetupHelp');
-print '<span id="linkevent"></span>';
-print $formLinkEvent->generateOutput();
-if (!isModEnabled('agenda')) {
-	print '<span class="opacitymedium">'.$langs->trans('InboxLinkEventSetupNoAgenda').'</span><br>';
-}
-print '<br>';
-
 // Overview of a mail (1.153.0): the column itself, then one switch per piece of information (on until switched off:
 // the constant INBOX_OVERVIEW_HIDE_<key> hides it, and it is not computed any more, for every user)
 require_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';

@@ -227,7 +227,7 @@ class InboxLinkEventTest extends InboxTestCase
 		$event = new InboxLinkEvent($this->db);
 
 		$this->assertGreaterThan(0, $event->linked($this->admin, $ref, 'societe', $this->soc));
-		$this->sql("INSERT INTO ".$p."socpeople (lastname, entity, fk_soc, datec) VALUES ('inboxtest_linkevent', 1, ".$this->soc.", '".$this->db->idate(dol_now())."')");
+		$this->sql("INSERT INTO ".$p."socpeople (lastname, entity, fk_soc, fk_user_creat, datec) VALUES ('inboxtest_linkevent', 1, ".$this->soc.", ".((int) $this->admin->id).", '".$this->db->idate(dol_now())."')");
 		$contact = (int) $this->db->last_insert_id($p.'socpeople');
 		$this->assertGreaterThan(0, $event->linked($this->admin, $ref, 'contact', $contact));
 		$e = $this->events();

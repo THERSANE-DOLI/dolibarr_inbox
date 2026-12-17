@@ -3916,10 +3916,9 @@ InboxConsumersSetupDeclared = Moduli che si dichiarano
 InboxConsumersSetupCounts = Caselle: %s attive, %s in test, %s in pausa
 InboxConsumersSetupWhere = Numero di caselle per ogni modulo. Le autorizzazioni si danno nella scheda di ogni casella.
 # Events of the links (1.182.0)
-InboxLinkEventSetupTitle = Mail collegate alle schede
-InboxLinkEventSetupSwitch = Scrivere un evento sulla scheda quando un utente collega o scollega una mail
-InboxLinkEventSetupHelp = Un evento nell'agenda della scheda: chi, quando, con l'oggetto, il mittente e la data della mail. Disattivato per impostazione predefinita: questo evento è letto da tutti quelli che vedono la scheda, anche senza accesso alla casella. Non si scrive nulla per una casella protetta con il suo contenuto.
-InboxLinkEventSetupNoAgenda = Il modulo Eventi/Agenda non è attivato: finché non lo è, non si scrive nulla.
+InboxLinkEventSetting = Scrivere un evento sulla scheda quando un utente collega o scollega una mail
+InboxLinkEventSettingHelp = Un evento nell'agenda della scheda: chi, quando, con l'oggetto, il mittente e la data della mail. Disattivato per impostazione predefinita: questo evento è letto da tutti quelli che vedono la scheda, anche senza accesso alla casella. Non si scrive nulla per una casella protetta con il suo contenuto.
+InboxLinkEventNoAgenda = Il modulo Eventi/Agenda non è attivato: finché non lo è, non si scrive nulla.
 
 # Mail date ai moduli abbonati (1.146.0)
 InboxCronConsumers = Inbox: mail date ai moduli abbonati

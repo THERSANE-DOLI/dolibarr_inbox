@@ -11385,7 +11385,8 @@
 		const keyword = k => typeof k === 'string' && /^[\w$-]{1,40}$/.test(k);
 		try {
 			if (d.link && typeof d.link.type === 'string' && /^[a-z_]{1,30}$/.test(d.link.type) && +d.link.id > 0) {
-				await post('dolibarr', 'link', { id: w.mailId, type: d.link.type, element: +d.link.id }).catch(() => null);
+				// Asked by the page of the module, not by the gesture « Link »: no event on the record (1.182.0)
+				await post('dolibarr', 'link', { id: w.mailId, type: d.link.type, element: +d.link.id, module: 1 }).catch(() => null);
 			}
 			const add = (Array.isArray(d.tags && d.tags.add) ? d.tags.add : []).filter(keyword);
 			const remove = (Array.isArray(d.tags && d.tags.remove) ? d.tags.remove : []).filter(keyword);

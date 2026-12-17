@@ -60,6 +60,9 @@ function inboxGeneralSettings()
 		'INBOX_SEND_AUTOCOPY' => array('right' => 'manager', 'default' => '0', 'check' => 'int:0:1'),
 		// 1.139.0: a mail whose subject is not the one of the mail it answers opens a new conversation
 		'INBOX_THREAD_SPLIT_SUBJECT' => array('right' => 'manager', 'default' => '1', 'check' => 'int:0:1'),
+		// 1.182.0: « Link » and « Unlink » write an event on the record. Off by default: the subject and the sender of the mail
+		// go out of the mailbox
+		'INBOX_LINK_EVENT' => array('right' => 'manager', 'default' => '0', 'check' => 'int:0:1'),
 		// Pictures of the correspondents (1.5.0): sources looked for by the server
 		'INBOX_AVATAR_DOLIBARR' => array('right' => 'manager', 'default' => '1', 'check' => 'int:0:1'),
 		// Off by default (audit INBX-008): when on, the server asks the domain of the sender at the opening of a mail
@@ -175,7 +178,7 @@ switch ($action) {
 		// The CKEditor of Dolibarr can be chosen (module FCKeditor on), the name of that module in the setup of Dolibarr
 		$langs->load('admin');
 		$editor = array('ckeditor' => inboxCkeditorAvailable() ? 1 : 0, 'module_label' => $langs->transnoentities('Module2000Name'));
-		inboxAjaxReply(array('settings' => $out, 'ai_module' => isModEnabled('ai') ? 1 : 0, 'locked' => $locked, 'editor' => $editor));
+		inboxAjaxReply(array('settings' => $out, 'ai_module' => isModEnabled('ai') ? 1 : 0, 'agenda' => isModEnabled('agenda') ? 1 : 0, 'locked' => $locked, 'editor' => $editor));
 		// no break
 
 	case 'set':

@@ -490,9 +490,18 @@ switch ($action) {
 			inboxDolibarrFail($linker->error);
 		}
 		$made = $linker->created ? 1 : 0;
+		// Told in the events of the piece when the setting asks it (1.182.0): once for the gesture, never for a link already
+		// there nor for the one asked by the page of a module in a window
+		$tell = function ($n) use ($db, $user, $refId, $type, $element) {
+			if ($n > 0 && (int) inboxAjaxParam('module', 'int') !== 1) {
+				(new InboxLinkEvent($db))->linked($user, $refId, $type, $element, $n - 1);
+			}
+		};
 		foreach ($alsoReaders as $also) {
 			$otherRef = $refs->fetchOrCreate($also->row, $user);
 			if ($otherRef <= 0 || $linker->link($otherRef, $type, $element, $user) < 0) {
+				// The links already made are told all the same
+				$tell($made);
 				inboxDolibarrFail($otherRef <= 0 ? ($refs->error ?: 'InboxErrorNoMessageId') : $linker->error);
 			}
 			$made += $linker->created ? 1 : 0;
@@ -502,10 +511,7 @@ switch ($action) {
 		if ((int) inboxAjaxParam('thread', 'int') === 1) {
 			$others = max(0, (new InboxThreadLink($db))->linkThread($user, $reader->row, $type, $element));
 		}
-		// Told in the events of the piece when the setting asks it (1.182.0): once for the gesture, never for a link already there
-		if ($made + $others > 0) {
-			(new InboxLinkEvent($db))->linked($user, $refId, $type, $element, $made + $others - 1);
-		}
+		$tell($made + $others);
 		inboxAjaxReply(array('link' => $id, 'others' => $others));
 		// no break
 

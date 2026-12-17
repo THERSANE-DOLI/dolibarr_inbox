@@ -8,8 +8,9 @@ unlinked, this event is the only trace of who did it and when.
 
 ## The setting
 
-Setup of the module Inbox, section « Emails linked to the records »: « Write an event on the record when a user links or
-unlinks an email » (constant `INBOX_LINK_EVENT`, one value per entity). The Events/Agenda module must be enabled.
+In the application, Settings > General > Defaults (managers of the mailboxes): « Write an event on the record when a
+user links or unlinks an email » (constant `INBOX_LINK_EVENT`, one value per entity). The Events/Agenda module must
+be enabled.
 
 It is off by default because the event goes out of the mailbox: it carries the subject, the sender, the date and the
 Message-ID of the email, and it is read by everyone who sees the events of the record, even without access to the
@@ -26,7 +27,7 @@ mailbox. Turn it on when this is accepted.
 | A new email of the conversation that takes the links of the others | None |
 | Detach an email from its conversation, separate conversations | None |
 | A record created from an email, an email sent and recorded on a record, an attachment put in its documents | None: not the gesture « Link » |
-| A link made by a module, an email forgotten after it left the server | None |
+| A link made by a module, or asked by the page of a module opened in a window of Inbox; an email forgotten after it left the server | None |
 
 Nothing is written for an email that is in a mailbox protected with its content, nor on an event of the agenda.
 

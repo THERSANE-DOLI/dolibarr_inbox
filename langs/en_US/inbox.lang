@@ -3916,10 +3916,9 @@ InboxConsumersSetupDeclared = Modules that declare themselves
 InboxConsumersSetupCounts = Mailboxes: %s active, %s in test, %s paused
 InboxConsumersSetupWhere = Count of mailboxes for each module. The authorizations are given in the card of each mailbox.
 # Events of the links (1.182.0)
-InboxLinkEventSetupTitle = Emails linked to the records
-InboxLinkEventSetupSwitch = Write an event on the record when a user links or unlinks an email
-InboxLinkEventSetupHelp = An event in the agenda of the record: who, when, with the subject, the sender and the date of the email. Off by default: this event is read by everyone who sees the record, even without access to the mailbox. Nothing is written for a mailbox protected with its content.
-InboxLinkEventSetupNoAgenda = The Events/Agenda module is not enabled: nothing is written until it is.
+InboxLinkEventSetting = Write an event on the record when a user links or unlinks an email
+InboxLinkEventSettingHelp = An event in the agenda of the record: who, when, with the subject, the sender and the date of the email. Off by default: this event is read by everyone who sees the record, even without access to the mailbox. Nothing is written for a mailbox protected with its content.
+InboxLinkEventNoAgenda = The Events/Agenda module is not enabled: nothing is written until it is.
 
 # Mails given to the modules subscribed (1.146.0)
 InboxCronConsumers = Inbox: mails given to the modules subscribed

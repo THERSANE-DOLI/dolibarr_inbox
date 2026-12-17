@@ -3916,10 +3916,9 @@ InboxConsumersSetupDeclared = Módulos que se declaran
 InboxConsumersSetupCounts = Buzones: %s activos, %s en prueba, %s en pausa
 InboxConsumersSetupWhere = Número de buzones por módulo. Las autorizaciones se dan en la ficha de cada buzón.
 # Events of the links (1.182.0)
-InboxLinkEventSetupTitle = Correos vinculados a las fichas
-InboxLinkEventSetupSwitch = Escribir un evento en la ficha cuando un usuario vincula o desvincula un correo
-InboxLinkEventSetupHelp = Un evento en la agenda de la ficha: quién, cuándo, con el asunto, el remitente y la fecha del correo. Desactivado por defecto: este evento lo leen todos los que ven la ficha, incluso sin acceso al buzón. No se escribe nada para un buzón protegido con su contenido.
-InboxLinkEventSetupNoAgenda = El módulo Eventos/Agenda no está activado: no se escribe nada hasta que lo esté.
+InboxLinkEventSetting = Escribir un evento en la ficha cuando un usuario vincula o desvincula un correo
+InboxLinkEventSettingHelp = Un evento en la agenda de la ficha: quién, cuándo, con el asunto, el remitente y la fecha del correo. Desactivado por defecto: este evento lo leen todos los que ven la ficha, incluso sin acceso al buzón. No se escribe nada para un buzón protegido con su contenido.
+InboxLinkEventNoAgenda = El módulo Eventos/Agenda no está activado: no se escribe nada hasta que lo esté.
 
 # Correos dados a los módulos suscritos (1.146.0)
 InboxCronConsumers = Inbox: correos dados a los módulos suscritos

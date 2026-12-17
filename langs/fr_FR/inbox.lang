@@ -3916,10 +3916,9 @@ InboxConsumersSetupDeclared = Modules qui se déclarent
 InboxConsumersSetupCounts = Boîtes : %s actives, %s en test, %s en pause
 InboxConsumersSetupWhere = Nombre de boîtes pour chaque module. Les autorisations se donnent dans la fiche de chaque boîte.
 # Events of the links (1.182.0)
-InboxLinkEventSetupTitle = Mails liés aux fiches
-InboxLinkEventSetupSwitch = Écrire un événement sur la fiche quand un utilisateur lie ou délie un mail
-InboxLinkEventSetupHelp = Un événement dans l'agenda de la fiche : qui, quand, avec le sujet, l'expéditeur et la date du mail. Désactivé par défaut : cet événement est lu par tous ceux qui voient la fiche, même sans accès à la boîte. Rien n'est écrit pour une boîte protégée avec son contenu.
-InboxLinkEventSetupNoAgenda = Le module Événements/Agenda n'est pas activé : rien n'est écrit tant qu'il ne l'est pas.
+InboxLinkEventSetting = Écrire un événement sur la fiche quand un utilisateur lie ou délie un mail
+InboxLinkEventSettingHelp = Un événement dans l'agenda de la fiche : qui, quand, avec le sujet, l'expéditeur et la date du mail. Désactivé par défaut : cet événement est lu par tous ceux qui voient la fiche, même sans accès à la boîte. Rien n'est écrit pour une boîte protégée avec son contenu.
+InboxLinkEventNoAgenda = Le module Événements/Agenda n'est pas activé : rien n'est écrit tant qu'il ne l'est pas.
 
 # Mails donnés aux modules abonnés (1.146.0)
 InboxCronConsumers = Inbox : mails donnés aux modules abonnés

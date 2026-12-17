@@ -387,4 +387,57 @@ class InboxAjaxSecurityTest extends InboxTestCase
 		$this->assertSame(422, $this->call('/custom/inbox/ajax/dmarc.php?action=ptr&ip=not-an-ip')['code']);
 		$this->assertSame(404, $this->call('/custom/inbox/ajax/dmarc.php?action=other')['code']);
 	}
+
+	/**
+	 * Events of the links (1.182.0): the setting saved by Settings > General, one event for the gesture « Link » and for
+	 * « Undo » on several mails, none for the link asked by the page of a module
+	 *
+	 * @return void
+	 */
+	public function testLinkEvent()
+	{
+		if (!isModEnabled('agenda')) {
+			$this->markTestSkipped('Agenda module needed');
+		}
+		$token = $this->login();
+		$p = $this->db->prefix();
+		$login = $this->db->getRow("SELECT rowid FROM ".$p."user WHERE login = '".$this->db->escape((string) getenv('INBOX_TEST_LOGIN'))."'");
+		$a = $this->box(true, array('status' => InboxAccount::STATUS_ACTIVE));
+		(new InboxAccess($this->db))->grant($this->admin, $a->id, (int) $login->rowid, 0, 'manage');
+		$this->db->query("INSERT INTO ".$p."inbox_folder (fk_account, path, name, delimiter, role, status) VALUES (".((int) $a->id).", 'INBOX', 'INBOX', '.', 'inbox', 1)");
+		$folder = (int) $this->db->last_insert_id($p.'inbox_folder');
+		$mails = array();
+		foreach (array('h1', 'h2', 'h3') as $k) {
+			$this->db->query("INSERT INTO ".$p."inbox_mail (fk_account, fk_folder, remote_id, sort_key, message_id, date_mail, from_email, subject, size, thread_key, date_index) VALUES ("
+				.((int) $a->id).", ".$folder.", '".$k."', 1, '".$k."@zzle.inbox-test.invalid', '2026-11-02 10:00:00', 'client@acme.inbox-test.invalid', 'ZzLinkEvent', 10, 'zzle-".$k."', '".$this->db->idate(dol_now())."')");
+			$mails[] = (int) $this->db->last_insert_id($p.'inbox_mail');
+		}
+		$this->db->query("INSERT INTO ".$p."societe (nom, entity, status, client, datec) VALUES ('inboxtest_linkevent', 1, 1, 1, '".$this->db->idate(dol_now())."')");
+		$soc = (int) $this->db->last_insert_id($p.'societe');
+		$count = function () use ($p, $soc) {
+			return (int) $this->db->getRow("SELECT COUNT(*) as n FROM ".$p."actioncomm WHERE code = 'AC_INBOX_LINK' AND fk_soc = ".$soc)->n;
+		};
+		$url = '/custom/inbox/ajax/dolibarr.php';
+		$link = array('action' => 'link', 'type' => 'societe', 'element' => $soc, 'token' => $token);
+		$before = $this->call('/custom/inbox/ajax/general.php?action=get');
+		$this->assertSame(200, $before['code'], $before['body']);
+		$previous = (string) $before['json']['settings']['INBOX_LINK_EVENT'];
+		try {
+			$set = $this->call('/custom/inbox/ajax/general.php', array('action' => 'set', 'name' => 'INBOX_LINK_EVENT', 'value' => '1', 'token' => $token));
+			$this->assertSame(200, $set['code'], $set['body']);
+			$res = $this->call($url, $link + array('id' => $mails[0], 'module' => 1));
+			$this->assertSame(200, $res['code'], $res['body']);
+			$this->assertSame(0, $count(), 'asked by the page of a module: no event');
+			$this->assertSame(200, $this->call($url, $link + array('id' => $mails[0]))['code']);
+			$this->assertSame(0, $count(), 'already linked: no event');
+			$res = $this->call($url, $link + array('id' => $mails[1], 'mails' => array($mails[2])));
+			$this->assertSame(200, $res['code'], $res['body']);
+			$this->assertSame(1, $count(), 'two mails in one gesture: one event');
+			$this->assertSame(3, (int) $this->db->getRow("SELECT COUNT(*) as n FROM ".$p."inbox_link WHERE element_type = 'societe' AND fk_element = ".$soc)->n);
+		} finally {
+			$this->call('/custom/inbox/ajax/general.php', array('action' => 'set', 'name' => 'INBOX_LINK_EVENT', 'value' => $previous, 'token' => $token));
+			$this->db->query("DELETE FROM ".$p."actioncomm_resources WHERE fk_actioncomm IN (SELECT id FROM ".$p."actioncomm WHERE code = 'AC_INBOX_LINK' AND fk_soc = ".$soc.")");
+			$this->db->query("DELETE FROM ".$p."actioncomm WHERE code = 'AC_INBOX_LINK' AND fk_soc = ".$soc);
+		}
+	}
 }
