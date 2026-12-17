@@ -276,7 +276,7 @@ class InboxInviteTest extends InboxImapTestCase
 			$this->db->query("INSERT INTO ".$p."actioncomm (entity, ref, datep, datec, label, fk_user_action, fk_user_author, code, fk_action, percent)"
 				." VALUES (".$entity.", 'ZZINV".$entity."', '".$this->db->idate(dol_now())."', '".$this->db->idate(dol_now())."', 'ZzInvite entity ".$entity."', ".((int) $this->admin->id).", ".((int) $this->admin->id).", 'AC_OTH', 50, -1)");
 			$ids[$entity] = (int) $this->db->last_insert_id($p.'actioncomm');
-			$this->assertGreaterThan(0, $ids[$entity], $this->db->lasterror());
+			$this->assertGreaterThan(0, $ids[$entity], (string) $this->db->lasterror());
 		}
 		$saved = $hookmanager;
 		$hookmanager = new class {
@@ -315,7 +315,7 @@ class InboxInviteTest extends InboxImapTestCase
 			$this->assertNull($known->invoke($invite, $this->admin, $e, 'REQUEST'), 'an event of another entity is not known here');
 		} finally {
 			$hookmanager = $saved;
-			$this->db->query("DELETE FROM ".$p."actioncomm WHERE rowid IN (".implode(',', $ids).")");
+			$this->db->query("DELETE FROM ".$p."actioncomm WHERE id IN (".implode(',', $ids).")");
 		}
 	}
 
