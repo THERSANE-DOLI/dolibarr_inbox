@@ -30,6 +30,7 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__.'/InboxTestCase.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/CMailFile.class.php';
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
+require_once DOL_DOCUMENT_ROOT.'/expedition/class/expedition.class.php';
 require_once DOL_DOCUMENT_ROOT.'/ticket/class/ticket.class.php';
 dol_include_once('/inbox/class/inboxdolibarrsent.class.php');
 dol_include_once('/inbox/class/inboxthreadlink.class.php');
@@ -100,8 +101,10 @@ class InboxSentLinkTest extends InboxTestCase
 	protected static function clean($db)
 	{
 		$p = $db->prefix();
-		foreach (array('facture', 'propal', 'ticket') as $table) {
-			$db->query("DELETE FROM ".$p.$table." WHERE ref LIKE 'ZzSent%'");
+		foreach (array('facture', 'propal', 'ticket', 'expedition') as $table) {
+			if ($db->DDLDescTable($p.$table)) {
+				$db->query("DELETE FROM ".$p.$table." WHERE ref LIKE 'ZzSent%'");
+			}
 		}
 		$db->query("DELETE FROM ".$p."user_rights WHERE fk_user IN (SELECT rowid FROM ".$p."user WHERE login LIKE 'inboxtest_%')");
 	}
@@ -162,6 +165,9 @@ class InboxSentLinkTest extends InboxTestCase
 	 */
 	protected function ticket()
 	{
+		if (!isModEnabled('ticket')) {
+			$this->markTestSkipped('Ticket module needed');
+		}
 		$p = $this->db->prefix();
 		$this->assertTrue((bool) $this->db->query("INSERT INTO ".$p."ticket (ref, track_id, entity, fk_soc, subject, datec) VALUES ('ZzSentTic', 'zzsenttrack', 1, ".$this->soc.", 'ZzSent',"
 			." '".$this->db->idate(dol_now())."')"), (string) $this->db->lasterror());
@@ -232,7 +238,7 @@ class InboxSentLinkTest extends InboxTestCase
 	{
 		foreach (array('thi7' => 'societe', 'ctc7' => 'contact', 'pro7' => 'propal', 'ord7' => 'commande', 'inv7' => 'facture', 'shi7' => 'shipping', 'int7' => 'fichinter', 'proj7' => 'project',
 			'tic7' => 'ticket', 'spro7' => 'supplier_proposal', 'spr7' => 'supplier_proposal', 'sord7' => 'order_supplier', 'sor7' => 'order_supplier', 'sinv7' => 'invoice_supplier',
-			'sin7' => 'invoice_supplier') as $track => $type) {
+			'sin7' => 'invoice_supplier', 'expedition7' => 'shipping', 'fichinter7' => 'fichinter', 'societe7' => 'societe', 'projet7' => 'project', 'ticket7' => 'ticket') as $track => $type) {
 			$this->assertSame(array('type' => $type, 'id' => 7), InboxSentLink::pieceOf($track), $track);
 			$this->assertArrayHasKey($type, InboxElements::TYPES);
 		}
@@ -280,7 +286,7 @@ class InboxSentLinkTest extends InboxTestCase
 
 		// Reminder of a scheduled job: to the thirdparty, then to one of its contacts
 		$this->assertSame(array('facture:'.$invoice->id), $this->links($this->sent('inv'.$invoice->id, 'Client <Client@Acme.example>')));
-		$this->db->query("INSERT INTO ".$this->db->prefix()."socpeople (lastname, entity, fk_soc, email, datec) VALUES ('inboxtest_compta', 1, ".$this->soc.", 'Compta@Acme.example', '".$this->db->idate(dol_now())."')");
+		$this->db->query("INSERT INTO ".$this->db->prefix()."socpeople (lastname, entity, fk_soc, fk_user_creat, email, datec) VALUES ('inboxtest_compta', 1, ".$this->soc.", ".((int) $this->admin->id).", 'Compta@Acme.example', '".$this->db->idate(dol_now())."')");
 		$this->assertSame(array('facture:'.$invoice->id), $this->links($this->sent('inv'.$invoice->id, 'x@elsewhere.example, Compta <compta@acme.example>')));
 	}
 
@@ -310,6 +316,26 @@ class InboxSentLinkTest extends InboxTestCase
 		$this->trigger('BILL_SENTBYMAIL', $b);
 		$this->assertSame(array('facture:'.$a->id), $this->links($one));
 		$this->assertSame(array('facture:'.$b->id), $this->links($two));
+	}
+
+	/**
+	 * Mass sending of shipments, one mail for each: the core writes the name of the class as track id, not « shi »
+	 *
+	 * @return void
+	 */
+	public function testMassSendingOfShipments()
+	{
+		if (!isModEnabled('shipping')) {
+			$this->markTestSkipped('Shipment module needed');
+		}
+		$p = $this->db->prefix();
+		$this->assertTrue((bool) $this->db->query("INSERT INTO ".$p."expedition (ref, entity, fk_soc, date_creation) VALUES ('ZzSentShip', 1, ".$this->soc.", '".$this->db->idate(dol_now())."')"), (string) $this->db->lasterror());
+		$shipment = new Expedition($this->db);
+		$shipment->id = (int) $this->db->last_insert_id($p.'expedition');
+		$shipment->socid = $this->soc;
+		$mail = $this->sent(strtolower(get_class($shipment)).$shipment->id);
+		$this->trigger('SHIPPING_SENTBYMAIL', $shipment);
+		$this->assertSame(array('shipping:'.$shipment->id), $this->links($mail));
 	}
 
 	/**

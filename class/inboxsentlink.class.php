@@ -41,10 +41,12 @@ class InboxSentLink
 	/** Origin of the links made by a sending of Dolibarr */
 	const ORIGIN = 'dolibarr';
 
-	/** Prefix of the track ids of the core => type of piece (the mass sending of the core shortens the supplier ones) */
+	/** Prefix of the track ids of the core => type of piece (the mass sending of the core shortens the supplier ones, and
+	 * writes the name of the class for the types it has no prefix for: « expedition12 ») */
 	const TRACKS = array('thi' => 'societe', 'ctc' => 'contact', 'pro' => 'propal', 'ord' => 'commande', 'inv' => 'facture', 'shi' => 'shipping', 'int' => 'fichinter',
 		'proj' => 'project', 'tic' => 'ticket', 'spro' => 'supplier_proposal', 'spr' => 'supplier_proposal', 'sord' => 'order_supplier', 'sor' => 'order_supplier',
-		'sinv' => 'invoice_supplier', 'sin' => 'invoice_supplier');
+		'sinv' => 'invoice_supplier', 'sin' => 'invoice_supplier',
+		'expedition' => 'shipping', 'fichinter' => 'fichinter', 'societe' => 'societe', 'projet' => 'project', 'ticket' => 'ticket');
 
 	/** @var DoliDB */
 	protected $db;
