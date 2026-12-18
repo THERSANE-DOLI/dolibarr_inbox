@@ -386,9 +386,9 @@
 	};
 
 	/** An avatar; the ring of the colour of the user only in the list, the small stack of a line stays plain */
-	function avatarHtml(p, withRing) {
+	function avatarHtml(p, withRing, ownerRing) {
 		const ring = withRing && /^#[0-9a-f]{6}$/.test(p.color || '') ? p.color : '';
-		return '<span class="ibx-avatar ibx-avatar--xs' + (p.me ? ' is-me' : '') + (+p.answer === 2 ? ' is-maybe' : '') + (ring ? ' ibx-avatar--ring' : '')
+		return '<span class="ibx-avatar ibx-avatar--xs' + (p.me ? ' is-me' : '') + (ownerRing && p.owner ? ' is-owner' : '') + (+p.answer === 2 ? ' is-maybe' : '') + (ring ? ' ibx-avatar--ring' : '')
 			+ (p.photo ? ' ibx-js-agphoto" data-photo="' + esc(p.photo) : '') + '" style="--ibx-avatar-h:' + hue('u' + (p.id || p.name)) + (ring ? ';--ibx-avatar-ring:' + ring : '') + '" aria-hidden="true">'
 			+ esc(initials(p.name)) + '</span>';
 	}
@@ -410,7 +410,8 @@
 		const names = list.map(p => p.name + (role(p) ? ' (' + role(p) + ')' : '')).join(', ');
 		return '<span class="ibx-infotip ibx-infotip--float ibx-agenda__people">'
 			+ '<button type="button" class="ibx-infotip__btn ibx-assignees" aria-label="' + th('InboxAgendaPeople', names) + '" aria-describedby="' + id + '" aria-expanded="false">'
-			+ list.slice(0, MAX).map(p => avatarHtml(p, false)).join('')
+			// The owner (first) is ringed in the stack: who the event is for, among the users of a group
+			+ list.slice(0, MAX).map(p => avatarHtml(p, false, true)).join('')
 			+ (list.length > MAX ? '<span class="ibx-assignees__more" aria-hidden="true">+' + (list.length - MAX) + '</span>' : '')
 			+ '</button>'
 			+ '<span class="ibx-infotip__pop" role="tooltip" id="' + id + '" hidden><b>' + th('InboxAgendaPeopleTitle') + '</b>'

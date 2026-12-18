@@ -1,5 +1,8 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: owner of a shared event ringed in the agenda panel :   1.185.0
+  - among the people of the event (for example a sales rep and a group), the owner first gets a ring in the accent color.
+
 - NEW: « Unread only » in the menu of the order of the list :   1.184.0
   - the filter « Unread » of the search panel one click away, under the two directions of the order (chip and menu ⋯).
   - its pill in the search field takes it off; not offered in the view Unread.

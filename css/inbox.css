@@ -3412,6 +3412,8 @@ p.ibx-protect__fp { font-size: 1.25rem; text-align: center; padding: var(--ibx-s
 .ibx-agenda__item:hover .ibx-agenda__people .ibx-avatar--xs { border-color: var(--ibx-bg-hover); }
 .ibx-agenda__people .ibx-avatar + .ibx-avatar { margin-left: -0.1875rem; }
 .ibx-agenda__people .ibx-avatar.is-maybe { opacity: .55; }
+/* Owner of a shared event: ring in the accent, away from the next avatar so it stays whole */
+.ibx-agenda__people .ibx-avatar.is-owner { margin: 0 0.3125rem 0 0.125rem; box-shadow: 0 0 0 2px var(--ibx-accent); }
 .ibx-agenda__peoplelist { display: grid; gap: 0.375rem; }
 .ibx-agenda__person { display: flex; align-items: center; gap: var(--ibx-s2); }
 .ibx-agenda__person .ibx-avatar--xs { border: 0; }
