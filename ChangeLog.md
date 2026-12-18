@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: « Unread only » in the menu of the order of the list :   1.184.0
+  - the filter « Unread » of the search panel one click away, under the two directions of the order (chip and menu ⋯).
+  - its pill in the search field takes it off; not offered in the view Unread.
+
 - FIX: libraries of the module updated, DOMPurify 3.5.1 and Tiptap 3.35.2 :   1.183.1
   - DOMPurify (HTML cleaned in the browser) from 3.4.17 to 3.5.1: its security fixes are on options inbox does not use.
   - Tiptap (editor of the writing) from 3.33.1 to 3.35.2: Backspace on Android, « Dr. » no longer starts a list.

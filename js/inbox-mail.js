@@ -13605,7 +13605,8 @@
 
 	/**
 	 * Orders of the list (menu « ⋯ » and the chip of the order): the key first (taken in its natural direction), then
-	 * the two directions of this key in its own words (newest / oldest, A → Z / Z → A, biggest / smallest)
+	 * the two directions of this key in its own words (newest / oldest, A → Z / Z → A, biggest / smallest), then
+	 * « Unread only » (1.184.0): the filter of the search panel, shown as its pill in the field
 	 */
 	function sortItems() {
 		const [k, dir] = (params.list_sort || 'date:desc').split(':');
@@ -13613,7 +13614,15 @@
 		const words = { date: ['InboxSortDateDesc', 'InboxSortDateAsc'], size: ['InboxSortSize', 'InboxSortSizeAsc'] }[k] || ['InboxSortZA', 'InboxSortAZ'];
 		const way = (d, label) => ({ label: t(label), checked: dir === d, run: () => setSort(k + ':' + d) });
 		const ways = naturalSort(k) === 'desc' ? [way('desc', words[0]), way('asc', words[1])] : [way('asc', words[1]), way('desc', words[0])];
-		return [key('date', 'InboxSortByDate'), key('from', 'InboxSortFrom'), key('subject', 'InboxSortSubject'), key('size', 'InboxSortBySize'), { sep: true }].concat(ways);
+		const items = [key('date', 'InboxSortByDate'), key('from', 'InboxSortFrom'), key('subject', 'InboxSortSubject'), key('size', 'InboxSortBySize'), { sep: true }].concat(ways);
+		// The view Unread holds the unread mails only already
+		if (S.scope !== 'view' || S.view !== 'unread') {
+			items.push({ sep: true }, { label: t('InboxFilterUnreadOnly'), icon: 'unread', checked: !!S.filters.unread, run: () => {
+				S.filters.unread = !S.filters.unread;
+				sxChanged();
+			} });
+		}
+		return items;
 	}
 	function setSort(v) {
 		saveParam('list_sort', v);

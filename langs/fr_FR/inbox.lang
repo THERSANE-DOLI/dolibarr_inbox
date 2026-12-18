@@ -616,6 +616,7 @@ InboxFilterAttachment = Avec PJ
 InboxFilterFlagged = Suivis
 InboxFilterFolders = Filtrer les dossiers
 InboxFilterUnread = Non lus
+InboxFilterUnreadOnly = Non lus seulement
 InboxFlagged = Suivi
 InboxFolderEmpty = Aucun mail dans %s
 InboxFolders = Dossiers

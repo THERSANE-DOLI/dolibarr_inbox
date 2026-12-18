@@ -616,6 +616,7 @@ InboxFilterAttachment = Mit Anhang
 InboxFilterFlagged = Markiert
 InboxFilterFolders = Ordner filtern
 InboxFilterUnread = Ungelesen
+InboxFilterUnreadOnly = Nur ungelesene
 InboxFlagged = Markiert
 InboxFolderEmpty = Keine E-Mail in %s
 InboxFolders = Ordner

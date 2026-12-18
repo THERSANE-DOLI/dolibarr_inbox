@@ -616,6 +616,7 @@ InboxFilterAttachment = With attachment
 InboxFilterFlagged = Starred
 InboxFilterFolders = Filter the folders
 InboxFilterUnread = Unread
+InboxFilterUnreadOnly = Unread only
 InboxFlagged = Starred
 InboxFolderEmpty = No email in %s
 InboxFolders = Folders
