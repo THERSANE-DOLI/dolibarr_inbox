@@ -542,7 +542,9 @@ class InboxMimeParser
 	 * that @ does not stop: both refused the same way, the caller keeps its own way out.
 	 * A charset of the ISO-8859 series written without its first dash (« iso8859-1 », « ISO8859-15 », sent by some
 	 * mailers) is read under its usual name: mbstring knows ISO-8859-1, ISO_8859-1 and latin1, not iso8859-1, and the
-	 * subject of such a mail stayed encoded (« =?iso8859-1?Q?Accus=E9_de_r=E9ception?= ») in the list and the answer
+	 * subject of such a mail stayed encoded (« =?iso8859-1?Q?Accus=E9_de_r=E9ception?= ») in the list and the answer.
+	 * The code pages of Windows that mbstring does not know (1250, 1253, 1255 to 1258, 874) are read by iconv. The charset
+	 * comes from the mail: iconv only gets a name of this list, never the text of the header
 	 *
 	 * @param string $content Text
 	 * @param string $charset Declared charset
@@ -553,6 +555,10 @@ class InboxMimeParser
 		if (preg_match('/^ISO[-_ ]?8859[-_ ]?(\d{1,2})(?::\d{4})?$/i', trim((string) $charset), $m)) {
 			$charset = 'ISO-8859-'.$m[1];
 		}
+		$codePage = '';
+		if (function_exists('iconv') && preg_match('/^(?:WINDOWS|CP|X-CP)[-_ ]?(125[035-8]|874)$/i', trim((string) $charset), $m)) {
+			$codePage = 'CP'.$m[1];
+		}
 		$unknown = false;
 		set_error_handler(function () use (&$unknown) {
 			$unknown = true;
@@ -560,7 +566,7 @@ class InboxMimeParser
 			return true;
 		});
 		try {
-			$converted = mb_convert_encoding($content, 'UTF-8', $charset);
+			$converted = $codePage !== '' ? iconv($codePage, 'UTF-8', $content) : mb_convert_encoding($content, 'UTF-8', $charset);
 		} catch (Throwable $e) {
 			$converted = false;
 		} finally {

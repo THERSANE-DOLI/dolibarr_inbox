@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a mail in a code page of Windows unknown to mbstring is no longer shown encoded or garbled :   1.185.2
+  - windows-1250 (Central Europe), 1253 (Greek), 1255 to 1258 and 874 are read by iconv: subjects, names, bodies.
+  - the subject in the list is read when the mail is indexed: the mails already there keep theirs.
+
 - FIX: a mail of a blocked sender arrives read in the junk :   1.185.1
   - filed read by the server (Sieve block written again on every mailbox by the scheduled job), or by the
     synchronisation when the server cannot set flags; never a mail marked legitimate by someone.

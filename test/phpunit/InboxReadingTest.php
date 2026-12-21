@@ -415,6 +415,45 @@ class InboxReadingTest extends InboxTestCase
 	}
 
 	/**
+	 * Code pages of Windows unknown to mbstring (1250, 1253, 1255 to 1258, 874): the encoded word of a subject or a name
+	 * stayed as is, and a body was read as ISO-8859-1, with the wrong letters
+	 *
+	 * @return void
+	 */
+	public function testWindowsCodePages()
+	{
+		if (!function_exists('iconv')) {
+			$this->markTestSkipped('Extension iconv missing');
+		}
+		$words = array(
+			'=?windows-1250?Q?=8Elu=9Dou=E8k=FD?=' => 'Žluťoučký',
+			'=?windows-1253?Q?=CA=E1=EB=E7=EC=DD=F1=E1?=' => 'Καλημέρα',
+			'=?windows-1255?Q?=F9=EC=E5=ED?=' => 'שלום',
+			'=?windows-1256?B?0+HH4w==?=' => 'سلام',
+			'=?windows-1257?Q?=F0alis?=' => 'šalis',
+			'=?windows-1258?Q?=D0=F5n?=' => 'Đơn',
+			'=?windows-874?Q?=E4=B7=C2?=' => 'ไทย',
+			'=?CP1250?Q?=E8aj?=' => 'čaj',
+			'=?windows-1252?Q?100_=80?=' => '100 €',
+			'=?windows-1251?Q?=C4=E0?=' => 'Да',
+		);
+		foreach ($words as $word => $text) {
+			$this->assertSame('Re: '.$text, InboxMimeParser::decodeWords('Re: '.$word), $word);
+		}
+		foreach (array('=?windows-1259?Q?caf=E9?=' => 'no such code page', '=?windows-1250?Q?a=81b?=' => 'a byte this code page does not have') as $word => $why) {
+			$this->assertSame($word, InboxMimeParser::decodeWords($word), $why.': word kept');
+		}
+		$this->assertSame('café', InboxMimeParser::toUtf8("caf\xE9", 'windows-1250//IGNORE'), 'not a name of the list: read as before');
+		$raw = "Message-ID: <reading-cp1250@inbox-test.invalid>\r\nFrom: =?windows-1250?Q?Ji=F8=ED?= <a@inbox-test.invalid>\r\nTo: ".self::BOX
+			."\r\nSubject: =?windows-1250?Q?=E8aj?=\r\nDate: ".date('r')
+			."\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=windows-1250\r\nContent-Transfer-Encoding: 8bit\r\n\r\n\x8Elu\x9Dou\xE8k\xFD\r\n";
+		$message = InboxMimeParser::parse($raw);
+		$this->assertSame('čaj', $message->subject);
+		$this->assertSame('Jiří', $message->fromName);
+		$this->assertSame('Žluťoučký', trim($message->bodyText));
+	}
+
+	/**
 	 * A subject with « ; » is read whole: plain, encoded, folded
 	 *
 	 * @return void
