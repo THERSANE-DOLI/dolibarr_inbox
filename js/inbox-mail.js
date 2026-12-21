@@ -8229,6 +8229,8 @@
 			return c && c.match !== 'same' ? citedWarning(box, c) : '';
 		};
 		let free = true;
+		// In a group of its type, the type is not repeated on each piece
+		let inGroup = false;
 		const item = x => {
 			const done = linked.has(x.type + ':' + x.id);
 			// Never chosen in advance when cited for another thirdparty: Enter does not link it by mistake
@@ -8238,7 +8240,17 @@
 				free = false;
 			}
 			return '<div class="ibx-picklist__item" role="option" data-type="' + esc(x.type) + '" data-id="' + x.id + '"' + (done ? ' aria-disabled="true" title="' + th('InboxAlreadyLinked') + '"' : '') + ' aria-selected="' + sel + '">'
-				+ ic(x.icon) + ' <span class="ibx-ellipsis"><b>' + esc(x.ref) + '</b> ' + (x.label ? '<span class="ibx-muted">' + esc(x.label) + '</span> ' : '') + '<span class="ibx-muted">· ' + esc(x.kind) + '</span></span>' + citedWarnHtml(warnOf(x)) + statusBadge(x) + '</div>';
+				+ ic(x.icon) + ' <span class="ibx-ellipsis"><b>' + esc(x.ref) + '</b> ' + (x.label ? '<span class="ibx-muted">' + esc(x.label) + '</span> ' : '') + (inGroup ? '' : '<span class="ibx-muted">· ' + esc(x.kind) + '</span>') + '</span>' + citedWarnHtml(warnOf(x)) + statusBadge(x) + '</div>';
+		};
+		// Words typed: the pieces by type, the first 5 of each, a group unfolded on demand (1.186.0)
+		let groups = null;
+		let shown = [[], [], false];
+		const groupHtml = g => {
+			inGroup = true;
+			const items = g.items.map(item).join('');
+			inGroup = false;
+			return I.html`<div class="ibx-picklist__group" role="presentation">${g.kind}</div>${I.raw(items)}`
+				+ (g.more ? I.html`<div class="ibx-picklist__more"><button type="button" class="ibx-linkbtn ibx-js-moregroup" data-type="${g.type}">${t('InboxSearchMoreOfType')}</button></div>` : '');
 		};
 		/**
 		 * @param {object[]} pieces Pieces found
@@ -8247,6 +8259,7 @@
 		 */
 		const render = (pieces, events, eventsBusy) => {
 			const q = input.value.trim();
+			shown = [pieces, events, eventsBusy];
 			free = true;
 			let html = '';
 			let last = '';
@@ -8263,7 +8276,7 @@
 					last = '<div class="ibx-picklist__group" role="presentation">' + th('InboxCitedOtherGroup') + '</div>' + others.map(item).join('');
 				}
 			}
-			html += pieces.map(item).join('');
+			html += q !== '' && groups ? groups.map(groupHtml).join('') : pieces.map(item).join('');
 			html += last;
 			if (extend.has('action')) {
 				html += '<div class="ibx-picklist__group" role="presentation">' + th('InboxSearchEvents') + '</div>'
@@ -8284,7 +8297,13 @@
 			state.textContent = t('InboxSearching');
 			let pieces;
 			try {
-				pieces = (await api('dolibarr', 'search', { q, soc })).results;
+				if (q !== '') {
+					groups = (await api('dolibarr', 'search', { q, soc, grouped: 1 })).groups;
+					pieces = groups.flatMap(g => g.items);
+				} else {
+					groups = null;
+					pieces = (await api('dolibarr', 'search', { q, soc })).results;
+				}
 			} catch (err) {
 				if (mine !== seq) {
 					return;
@@ -8364,6 +8383,11 @@
 				load();
 				return;
 			}
+			const moreBtn = e.target.closest('.ibx-js-moregroup');
+			if (moreBtn) {
+				moreGroup(moreBtn);
+				return;
+			}
 			const it = e.target.closest('.ibx-picklist__item');
 			if (it && !it.hasAttribute('aria-disabled')) {
 				$$('[aria-selected="true"]', list).forEach(x => x.setAttribute('aria-selected', 'false'));
@@ -8376,6 +8400,44 @@
 				$('.ibx-dialog__foot .ibx-btn--primary', dlg).click();
 			}
 		});
+		/** « Show more » of a group: up to 30 pieces of its type, the piece chosen stays chosen */
+		const moreGroup = async btn => {
+			const mine = seq;
+			const type = btn.dataset.type;
+			btn.disabled = true;
+			let res;
+			try {
+				res = await api('dolibarr', 'search', { q: input.value.trim(), soc, grouped: 1, types: type, per: 30 });
+			} catch (err) {
+				btn.disabled = false;
+				toast(err.message);
+				return;
+			}
+			const g = groups && groups.find(x => x.type === type);
+			if (mine !== seq || !g) {
+				return;
+			}
+			const before = g.items.length;
+			const fresh = res.groups.find(x => x.type === type);
+			g.items = fresh ? fresh.items : g.items;
+			g.more = false;
+			const cur = $('[aria-selected="true"]', list);
+			const key = cur ? cur.dataset.type + ':' + cur.dataset.id : '';
+			render(groups.flatMap(x => x.items), shown[1], shown[2]);
+			const items = $$('.ibx-picklist__item', list);
+			const again = key && items.find(x => x.dataset.type + ':' + x.dataset.id === key && !x.hasAttribute('aria-disabled'));
+			if (again) {
+				items.forEach(x => x.setAttribute('aria-selected', 'false'));
+				again.setAttribute('aria-selected', 'true');
+			}
+			// The first piece unfolded in view
+			const next = items.filter(x => x.dataset.type === type)[before];
+			if (next) {
+				scrollWithin(list, next, 'nearest');
+			}
+			// The arrows and Enter of the field go on working
+			input.focus();
+		};
 		load();
 		input.focus();
 	}

@@ -469,6 +469,11 @@ switch ($action) {
 	case 'search':
 		// types: only these (« Extend to »: the events, asked apart so the pieces come first); none = the usual ones
 		$types = array_values(array_intersect(explode(',', (string) inboxAjaxParam('types', 'aZ09comma')), array_keys(InboxElements::types())));
+		if (inboxAjaxParam('grouped', 'int')) {
+			// By type (1.186.0): the first 5 of each type, or more of one type unfolded (per, at most 30)
+			$per = min(30, max(5, (int) inboxAjaxParam('per', 'int')));
+			inboxAjaxReply(array('groups' => $elements->searchGrouped($user, (string) inboxAjaxParam('q', 'alphanohtml'), (int) inboxAjaxParam('soc', 'int'), $per, $types ?: null)));
+		}
 		inboxAjaxReply(array('results' => $elements->search($user, (string) inboxAjaxParam('q', 'alphanohtml'), (int) inboxAjaxParam('soc', 'int'), 20, $types ?: null)));
 		// no break
 

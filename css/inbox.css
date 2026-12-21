@@ -1338,6 +1338,7 @@ textarea.ibx-field { min-height: 6rem; padding: var(--ibx-s2); resize: vertical;
 .ibx-picklist__item[aria-selected="true"] { background: var(--ibx-accent-soft); box-shadow: inset 3px 0 0 var(--ibx-accent); }
 .ibx-picklist__item[aria-disabled="true"] { color: var(--ibx-text-faint); cursor: not-allowed; }
 .ibx-picklist__empty { padding: var(--ibx-s3); }
+.ibx-picklist__more { padding: var(--ibx-s1) var(--ibx-s3) var(--ibx-s2); font-size: var(--ibx-fs-sm); }
 .ibx-js-movesearch { width: 100%; }
 
 /* Drag and drop: the label under the pointer, the reason of a refused drop */

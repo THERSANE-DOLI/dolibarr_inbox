@@ -2485,6 +2485,7 @@ InboxSearchingEvents = Searching the events…
 InboxNoEventFound = No event found
 InboxNoPieceFor = No piece for « %s ».
 InboxSearchAlsoEvents = Search the events too
+InboxSearchMoreOfType = Show more
 InboxCitedInMail = Cited in the email
 InboxCitedOtherSoc = Piece of %s, not of %s: the reference may be the one of the system of the sender
 InboxCitedOtherSocNoName = Piece of %s, not of the thirdparty of the sender: the reference may be the one of the system of the sender

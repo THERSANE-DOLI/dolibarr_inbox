@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: pieces to link grouped by type, the first 5 of each :   1.186.0
+  - words typed: one group per type (proposals, orders, projects...), in the order of their best piece, the exact
+    reference on top; « Show more » unfolds a group up to 30 pieces.
+
 - FIX: pieces to link found by the last digits of their reference, a draft without its brackets :   1.185.3
   - « 3595 » finds PR2610-3595 (end of the reference, from 3 characters); « PROV12 » finds the draft (PROV12).
   - the help of the search field cites the projects, searched already.

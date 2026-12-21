@@ -496,6 +496,88 @@ class InboxElements
 	 */
 	public function search(User $user, $q, $socId = 0, $limit = 20, $types = null)
 	{
+		$out = array();
+		foreach ($this->candidates($user, $q, $socId, $types, 8) as $f) {
+			if (count($out) >= max(1, (int) $limit)) {
+				break;
+			}
+			$d = $this->kept($user, $f);
+			if ($d) {
+				$out[] = $d;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Pieces to link grouped by type (1.186.0): the first ones of each type, the groups in the order of their best
+	 * piece (the exact reference stays on top), each group telling whether it has more
+	 *
+	 * @param User          $user    User
+	 * @param string        $q       Words
+	 * @param int           $socId   Thirdparty recognized (its pieces first in their group)
+	 * @param int           $perType Pieces shown per type
+	 * @param string[]|null $types   Types searched; null = all but the ones on demand
+	 * @return array<int,array{type:string,kind:string,icon:string,more:bool,items:array<int,array<string,mixed>>}>
+	 */
+	public function searchGrouped(User $user, $q, $socId = 0, $perType = 5, $types = null)
+	{
+		$perType = max(1, (int) $perType);
+		$groups = array();
+		// One more read than shown: tells whether the group has more
+		foreach ($this->candidates($user, $q, $socId, $types, $perType + 1) as $f) {
+			$g = &$groups[$f['type']];
+			if ($g === null) {
+				$g = array('type' => $f['type'], 'kind' => '', 'icon' => '', 'more' => false, 'items' => array());
+			}
+			if (count($g['items']) >= $perType) {
+				$g['more'] = true;
+			} else {
+				$d = $this->kept($user, $f);
+				if ($d) {
+					$g['items'][] = $d;
+					$g['kind'] = $g['kind'] !== '' ? $g['kind'] : (string) $d['kind'];
+					$g['icon'] = $g['icon'] !== '' ? $g['icon'] : (string) $d['icon'];
+				}
+			}
+			unset($g);
+		}
+
+		return array_values(array_filter($groups, function ($g) {
+			return (bool) $g['items'];
+		}));
+	}
+
+	/**
+	 * @param User                $user User
+	 * @param array<string,mixed> $f    Candidate
+	 * @return array<string,mixed>|null The piece described, null when it is not readable
+	 */
+	protected function kept(User $user, array $f)
+	{
+		$d = $this->describe($user, $f['type'], $f['id']);
+		if (!$d || !$d['readable']) {
+			return null;
+		}
+		$d['near'] = $f['near'];
+		$d['exact'] = $f['score'] >= 4;
+
+		return $d;
+	}
+
+	/**
+	 * Records matching the words, best first (see search()); not read in full
+	 *
+	 * @param User          $user     User
+	 * @param string        $q        Words
+	 * @param int           $socId    Thirdparty recognized
+	 * @param string[]|null $types    Types searched; null = all but the ones on demand
+	 * @param int           $sqlLimit Records read per type
+	 * @return array<int,array{type:string,id:int,score:int,order:int,near:bool}>
+	 */
+	protected function candidates(User $user, $q, $socId, $types, $sqlLimit)
+	{
 		// The brackets of a draft « (PROV12) » typed or not: the same piece (1.185.3)
 		$q = trim(trim(trim((string) $q), '()'));
 		if ($q === '' && $socId <= 0) {
@@ -540,7 +622,7 @@ class InboxElements
 			$near = $socId > 0 && $t['soc'] !== '' ? "CASE WHEN t.".$t['soc']." = ".((int) $socId)." THEN 1 ELSE 0 END" : "0";
 			$starts = $q !== '' ? "CASE WHEN ".($main === 'ref' ? self::refLike('t.ref', $like, false) : "t.".$main." LIKE '".$like."%'")." THEN 1 ELSE 0 END" : "0";
 			$rows = $this->db->getRows("SELECT t.".$key." as rowid, ".$exact." as exact, ".$near." as near, ".$starts." as starts FROM ".$p.$t['table']." as t"
-				." WHERE ".implode(' AND ', $where)." ORDER BY exact DESC, near DESC, starts DESC, t.".$key." DESC LIMIT 8");
+				." WHERE ".implode(' AND ', $where)." ORDER BY exact DESC, near DESC, starts DESC, t.".$key." DESC LIMIT ".max(1, (int) $sqlLimit));
 			foreach (is_array($rows) ? $rows : array() as $r) {
 				$found[] = array('type' => $type, 'id' => (int) $r->rowid, 'score' => 4 * (int) $r->exact + 2 * (int) $r->near + (int) $r->starts, 'order' => $order, 'near' => (bool) $r->near);
 			}
@@ -549,20 +631,8 @@ class InboxElements
 		usort($found, function ($a, $b) {
 			return array($b['score'], $a['order'], $b['id']) <=> array($a['score'], $b['order'], $a['id']);
 		});
-		$out = array();
-		foreach ($found as $f) {
-			if (count($out) >= max(1, (int) $limit)) {
-				break;
-			}
-			$d = $this->describe($user, $f['type'], $f['id']);
-			if ($d && $d['readable']) {
-				$d['near'] = $f['near'];
-				$d['exact'] = $f['score'] >= 4;
-				$out[] = $d;
-			}
-		}
 
-		return $out;
+		return $found;
 	}
 
 	/**

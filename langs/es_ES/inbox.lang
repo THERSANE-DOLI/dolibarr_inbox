@@ -2485,6 +2485,7 @@ InboxSearchingEvents = Buscando en los eventos…
 InboxNoEventFound = Ningún evento encontrado
 InboxNoPieceFor = Ningún documento para «%s».
 InboxSearchAlsoEvents = Buscar también en los eventos
+InboxSearchMoreOfType = Ver más
 InboxCitedInMail = Citados en el correo
 InboxCitedOtherSoc = Documento de %s, no de %s: la referencia puede ser la del sistema del remitente
 InboxCitedOtherSocNoName = Documento de %s, no del tercero del remitente: la referencia puede ser la del sistema del remitente

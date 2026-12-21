@@ -2485,6 +2485,7 @@ InboxSearchingEvents = Suche in den Ereignissen…
 InboxNoEventFound = Kein Ereignis gefunden
 InboxNoPieceFor = Kein Beleg für „%s“.
 InboxSearchAlsoEvents = Auch in den Ereignissen suchen
+InboxSearchMoreOfType = Mehr anzeigen
 InboxCitedInMail = In der Mail genannt
 InboxCitedOtherSoc = Beleg von %s, nicht von %s: die Nummer kann aus dem System des Absenders stammen
 InboxCitedOtherSocNoName = Beleg von %s, nicht vom Geschäftspartner des Absenders: die Nummer kann aus dem System des Absenders stammen
