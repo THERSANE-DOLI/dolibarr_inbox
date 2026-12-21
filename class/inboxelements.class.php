@@ -483,6 +483,8 @@ class InboxElements
 	 * references starting with the words, then the other fields containing them; only the readable.
 	 * The references are searched by their start (index), the other fields (names, references of the customer or of the
 	 * supplier) contain the words from 3 characters; the events only when asked (SEARCH_ON_DEMAND).
+	 * A reference is also found by its end from 3 characters (the last digits of a number, 1.185.3), and a draft
+	 * « (PROV12) » without its brackets (refLike()).
 	 * Only the pieces kept are read in full (describe).
 	 *
 	 * @param User          $user  User
@@ -494,7 +496,8 @@ class InboxElements
 	 */
 	public function search(User $user, $q, $socId = 0, $limit = 20, $types = null)
 	{
-		$q = trim((string) $q);
+		// The brackets of a draft « (PROV12) » typed or not: the same piece (1.185.3)
+		$q = trim(trim(trim((string) $q), '()'));
 		if ($q === '' && $socId <= 0) {
 			return array();
 		}
@@ -519,11 +522,15 @@ class InboxElements
 			if ($q !== '') {
 				$or = array();
 				foreach ($t['search'] as $f) {
-					// A reference by its start (index); a name, a reference of the other side may hold the words anywhere
-					$or[] = "t.".$f." LIKE '".($f === 'ref' || !$contains ? '' : '%').$like."%'";
+					if ($f === 'ref') {
+						$or[] = self::refLike('t.ref', $like, $contains);
+					} else {
+						// A name, a reference of the other side may hold the words anywhere
+						$or[] = "t.".$f." LIKE '".($contains ? '%' : '').$like."%'";
+					}
 				}
 				$where[] = "(".implode(' OR ', $or).")";
-				$exact = "CASE WHEN t.".$main." = '".$exactValue."' THEN 1 ELSE 0 END";
+				$exact = "CASE WHEN t.".$main." = '".$exactValue."'".($main === 'ref' ? " OR t.ref = '(".$exactValue.")'" : "")." THEN 1 ELSE 0 END";
 			} elseif ($t['soc'] !== '') {
 				$where[] = "t.".$t['soc']." = ".((int) $socId);
 			} else {
@@ -531,7 +538,7 @@ class InboxElements
 				continue;
 			}
 			$near = $socId > 0 && $t['soc'] !== '' ? "CASE WHEN t.".$t['soc']." = ".((int) $socId)." THEN 1 ELSE 0 END" : "0";
-			$starts = $q !== '' ? "CASE WHEN t.".$main." LIKE '".$like."%' THEN 1 ELSE 0 END" : "0";
+			$starts = $q !== '' ? "CASE WHEN ".($main === 'ref' ? self::refLike('t.ref', $like, false) : "t.".$main." LIKE '".$like."%'")." THEN 1 ELSE 0 END" : "0";
 			$rows = $this->db->getRows("SELECT t.".$key." as rowid, ".$exact." as exact, ".$near." as near, ".$starts." as starts FROM ".$p.$t['table']." as t"
 				." WHERE ".implode(' AND ', $where)." ORDER BY exact DESC, near DESC, starts DESC, t.".$key." DESC LIMIT 8");
 			foreach (is_array($rows) ? $rows : array() as $r) {
@@ -556,6 +563,27 @@ class InboxElements
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Condition on a reference (1.185.3): by its start, also inside the brackets of a draft « (PROV12) »; with $ends,
+	 * by its end too (the last digits of « PR2610-3595 », the end of a draft), which reads the whole table as the
+	 * « contains » of the other fields already do
+	 *
+	 * @param string $field Field, with its alias
+	 * @param string $like  Words, escaped for the SQL and for LIKE
+	 * @param bool   $ends  Also by the end
+	 * @return string Condition in brackets
+	 */
+	protected static function refLike($field, $like, $ends)
+	{
+		$or = array($field." LIKE '".$like."%'", $field." LIKE '(".$like."%'");
+		if ($ends) {
+			$or[] = $field." LIKE '%".$like."'";
+			$or[] = $field." LIKE '%".$like.")'";
+		}
+
+		return "(".implode(' OR ', $or).")";
 	}
 
 	/**

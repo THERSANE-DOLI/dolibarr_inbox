@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: pieces to link found by the last digits of their reference, a draft without its brackets :   1.185.3
+  - « 3595 » finds PR2610-3595 (end of the reference, from 3 characters); « PROV12 » finds the draft (PROV12).
+  - the help of the search field cites the projects, searched already.
+
 - FIX: a mail in a code page of Windows unknown to mbstring is no longer shown encoded or garbled :   1.185.2
   - windows-1250 (Central Europe), 1253 (Greek), 1255 to 1258 and 874 are read by iconv: subjects, names, bodies.
   - the subject in the list is read when the mail is indexed: the mails already there keep theirs.
