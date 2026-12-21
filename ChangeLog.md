@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a mail of a blocked sender arrives read in the junk :   1.185.1
+  - filed read by the server (Sieve block written again on every mailbox by the scheduled job), or by the
+    synchronisation when the server cannot set flags; never a mail marked legitimate by someone.
+  - the mails judged spam by the engine stay unread (it may be wrong).
+
 - NEW: owner of a shared event ringed in the agenda panel :   1.185.0
   - among the people of the event (for example a sales rep and a group), the owner first gets a ring in the accent color.
 

@@ -43,9 +43,9 @@ class InboxRules
 	 * Version of the generator of the script (1.174.3), written in its first line. Raised when script() writes another
 	 * Sieve for the same rules (a fix): the scheduled job writes the scripts of an older generator again
 	 * (applyBlocked()), the screen of the rules those of the protected mailboxes (load()). 1 = no mark (before),
-	 * 2 = names of the folders in UTF-8 (1.174.2).
+	 * 2 = names of the folders in UTF-8 (1.174.2), 3 = mails of a blocked sender filed read (1.185.1).
 	 */
-	const GENERATOR = 2;
+	const GENERATOR = 3;
 
 	/** First line of the block of the blocked senders (1.85.0), followed by the fingerprint of the list */
 	const BLOCKED_MARK = '# Blocked senders of inbox (generated, never a rule):';
@@ -216,7 +216,8 @@ class InboxRules
 			$into = 'fileinto';
 			if ($has('imap4flags')) {
 				$req['imap4flags'] = 1;
-				$into .= ' :flags "$Junk"';
+				// Read at once (1.185.1): blocked on purpose, never counted among the unread of the junk
+				$into .= ' :flags '.self::ql(array('$Junk', '\\Seen'));
 			}
 			$body .= self::BLOCKED_MARK.' '.preg_replace('/[^0-9a-f]/', '', (string) ($blocked['hash'] ?? ''))."\r\n"
 				.'if '.(count($tests) === 1 ? $tests[0] : 'anyof('.implode(', ', $tests).')')." {\r\n\t".$into.' '.self::qFolder((string) $blocked['junk']).";\r\n\tstop;\r\n}\r\n";

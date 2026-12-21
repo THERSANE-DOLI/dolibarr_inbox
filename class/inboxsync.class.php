@@ -407,6 +407,12 @@ class InboxSync
 			$indexError = $mails->failed ? $mails->failed.' mail(s) not indexed: '.$mails->lastError : '';
 			$flagged = $mails->updateFlags($folderId, $res['changed']);
 			$this->stats['changed'] += $flagged;
+			// Mails of a blocked sender filed in the junk by the server arrive read (1.185.1), after the
+			// flags read from the server (they would write the mail unread again)
+			if ($mails->lastNewIds && (string) $f->role === 'junk') {
+				require_once __DIR__.'/inboxblockedsender.class.php';
+				$readNow += (new InboxBlockedSender($this->db))->readNew($connector, (string) $f->path, $mails->lastNewIds);
+			}
 			// Junk: a known sender, authenticated, is probably legitimate (1.15.0; headers of these mails only);
 			// setting of Settings > Anti-spam (1.85.0)
 			if ((string) $f->role === 'junk' && getDolGlobalInt('INBOX_JUNK_LEGIT_CHECK', 1)) {

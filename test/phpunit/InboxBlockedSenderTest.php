@@ -257,7 +257,7 @@ class InboxBlockedSenderTest extends InboxImapTestCase
 		$this->assertStringContainsString(InboxRules::BLOCKED_MARK.' abc123', $script);
 		$this->assertStringContainsString('address :all :is "from" "a@x.zzblock-test.invalid"', $script);
 		$this->assertStringContainsString('address :domain :matches "from" "*.spam.zzblock-test.invalid"', $script);
-		$this->assertStringContainsString('fileinto :flags "$Junk" "INBOX.Junk";', $script);
+		$this->assertStringContainsString('fileinto :flags ["$Junk", "\\\\Seen"] "INBOX.Junk";', $script);
 		$this->assertMatchesRegularExpression('/require \[[^\]]*"fileinto"/', $script);
 		$model = InboxRules::read($script);
 		$this->assertSame('abc123', $model['blocked']);
@@ -330,7 +330,19 @@ class InboxBlockedSenderTest extends InboxImapTestCase
 		$sync = new InboxSync($this->db);
 		$sync->run($a, microtime(true) + 20, array('force' => true));
 		$this->assertSame(array(), $this->onServer('INBOX', 'blk1'), 'left the inbox');
-		$this->assertNotEmpty($this->onServer((string) $junk->path, 'blk1'), 'in the junk');
+		$uids = $this->onServer((string) $junk->path, 'blk1');
+		$this->assertNotEmpty($uids, 'in the junk');
+		$this->assertStringContainsString('\\Seen', $this->flagsOnServer((string) $junk->path, $uids[0]), 'read on the server (1.185.1)');
+		// Filed in the junk by the server without the flag (Sieve without imap4flags): read by the synchronisation
+		$this->append((string) $junk->path, 'blk2');
+		$sync->run($a, microtime(true) + 20, array('force' => true));
+		$uids = $this->onServer((string) $junk->path, 'blk2');
+		$this->assertNotEmpty($uids);
+		$this->assertStringContainsString('\\Seen', $this->flagsOnServer((string) $junk->path, $uids[0]), 'new mail of the junk read');
+		foreach (array('blk1', 'blk2') as $id) {
+			$row = $this->db->getRow("SELECT seen FROM ".$p."inbox_mail WHERE fk_account = ".((int) $a->id)." AND message_id LIKE '%".$id."%' ORDER BY rowid DESC");
+			$this->assertTrue(is_object($row) && (int) $row->seen === 1, $id.' read in the index');
+		}
 		$this->assertTrue(is_object($this->db->getRow("SELECT rowid FROM ".$p."inbox_action_log WHERE action = 'blocked' AND fk_account = ".((int) $a->id))), 'journal');
 	}
 

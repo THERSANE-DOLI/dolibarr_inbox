@@ -946,6 +946,52 @@ class InboxBlockedSender
 		return (int) $res['count'];
 	}
 
+	/**
+	 * Synchronisation: the new mails of the junk from a blocked sender arrive read (1.185.1), on the server then in the
+	 * index: filed there by Sieve without the extension imap4flags, or by a script not written again yet. Never a
+	 * mail marked legitimate ($NotJunk) by someone.
+	 *
+	 * @param InboxConnectorInterface $connector Connected to the mailbox
+	 * @param string                  $path      Path of the junk
+	 * @param int[]                   $mailIds   New rows of the index in the junk
+	 * @return int Mails marked read
+	 */
+	public function readNew($connector, $path, array $mailIds)
+	{
+		$mailIds = array_values(array_filter(array_map('intval', $mailIds)));
+		if (!$mailIds || !self::enabled()) {
+			return 0;
+		}
+		$e = $this->entries();
+		if (!$e['address'] && !$e['domain']) {
+			return 0;
+		}
+		$p = $this->db->prefix();
+		$rows = $this->db->getRows("SELECT rowid, remote_id, from_email, keywords FROM ".$p."inbox_mail WHERE rowid IN (".implode(',', $mailIds).") AND seen = 0 LIMIT 5000");
+		$byValidity = array();
+		foreach (is_array($rows) ? $rows : array() as $r) {
+			if (stripos(' '.(string) $r->keywords.' ', ' $NotJunk ') === false && $this->isBlocked((string) $r->from_email)) {
+				$byValidity[strtok((string) $r->remote_id, ':')][] = $r;
+			}
+		}
+		$done = 0;
+		foreach ($byValidity as $list) {
+			$remote = array_map(function ($r) {
+				return (string) $r->remote_id;
+			}, $list);
+			if (!$connector->setFlags($path, $remote, array('\\Seen'), array())) {
+				dol_syslog(__METHOD__.' '.$connector->getError(), LOG_WARNING);
+				continue;
+			}
+			$this->db->query("UPDATE ".$p."inbox_mail SET seen = 1 WHERE rowid IN (".implode(',', array_map(function ($r) {
+				return (int) $r->rowid;
+			}, $list)).")");
+			$done += count($list);
+		}
+
+		return $done;
+	}
+
 	// ---------- The Sieve block of each mailbox ----------
 
 	/**

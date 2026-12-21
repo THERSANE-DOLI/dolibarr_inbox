@@ -253,9 +253,17 @@ class InboxActions
 					});
 					break;
 				case 'blocked':
+					// Blocked sender (1.85.0): junk and read (1.185.1), written as such in the journal; by inbox itself only
+					$res = $this->system ? $this->readFirst($user, $list, true, function () use ($user, $list, $action) {
+						return $this->junk($user, $list, true, $action);
+					}) : null;
+					if ($res === null && !$this->system) {
+						$this->error = 'Unknown action';
+					}
+					break;
 				case 'spam':
-					// Blocked sender (1.85.0), judged spam by the engine of inbox (1.88.0): junk, written as such in the
-					// journal; by inbox itself only
+					// Judged spam by the engine of inbox (1.88.0): junk, left unread (it may be wrong), written as such in
+					// the journal; by inbox itself only
 					$res = $this->system ? $this->junk($user, $list, true, $action) : null;
 					if ($res === null && !$this->system) {
 						$this->error = 'Unknown action';
