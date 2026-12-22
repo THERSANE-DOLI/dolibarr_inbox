@@ -104,9 +104,31 @@ class InboxTag
 	}
 
 	/**
+	 * Tags of a mailbox for the application: its active tags in order, and the keywords of its inactive tags, which
+	 * the application hides on the mails instead of taking them for the alias $labelN of another tag (tagOf)
+	 *
+	 * @param InboxAccount $account Mailbox
+	 * @return array{tags:array<int,array{keyword:string,label:string,color:string,border:string,tint:int}>,off:string[]}
+	 */
+	public function forApplication(InboxAccount $account)
+	{
+		$out = array('tags' => array(), 'off' => array());
+		foreach ($this->listForAccount($account, false) as $t) {
+			if ((int) $t['status'] !== 1) {
+				$out['off'][] = strtolower((string) $t['keyword']);
+				continue;
+			}
+			$out['tags'][] = array('keyword' => $t['keyword'], 'label' => $t['label'], 'color' => $t['color'], 'border' => $t['border'], 'tint' => (int) $t['tint']);
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Aliases $labelN of a keyword in mailboxes: the tag of the key N of the list of a mailbox (its active tags in
-	 * order) is also recognised on the keyword $labelN of Thunderbird when no tag of the list has it (a tag of
-	 * Thunderbird with the name of a tag of the list but another keyword). Same rule in the application (tagOf)
+	 * order) is also recognised on the keyword $labelN of Thunderbird when no tag of the list has it, active or not (a
+	 * tag of Thunderbird with the name of a tag of the list but another keyword). The keyword of an inactive tag is
+	 * never the alias of another tag: an inactive tag is hidden, not replaced. Same rule in the application (tagOf)
 	 *
 	 * @param string $keyword    Keyword of the tag
 	 * @param int[]  $accountIds Mailboxes
@@ -127,15 +149,21 @@ class InboxTag
 		}
 		$out = array();
 		foreach ($byList as $listId => $accounts) {
-			$keywords = array_map(function ($t) {
-				return strtolower($t['keyword']);
-			}, $this->listTags((int) $listId, true));
+			// Active tags in order (the key N), and the keywords of the whole list, inactive tags included
+			$keywords = array();
+			$owned = array();
+			foreach ($this->listTags((int) $listId) as $t) {
+				$owned[] = strtolower($t['keyword']);
+				if ((int) $t['status'] === 1) {
+					$keywords[] = strtolower($t['keyword']);
+				}
+			}
 			$i = array_search($keyword, $keywords, true);
 			if ($i === false || $i >= 9) {
 				continue;
 			}
 			$alias = '$label'.($i + 1);
-			if (!in_array($alias, $keywords, true)) {
+			if (!in_array($alias, $owned, true)) {
 				$out[$alias] = array_merge($out[$alias] ?? array(), $accounts);
 			}
 		}

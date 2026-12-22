@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: an inactive tag is hidden on the mails, no longer replaced by the next one :   1.186.1
+  - its keyword ($label1 of Thunderbird for Important) was read as the alias of the first active tag: the mails showed
+    this tag instead, and the filter by this tag found them.
+  - « Remove all tags » leaves the keywords of the inactive tags on the server.
+
 - NEW: pieces to link grouped by type, the first 5 of each :   1.186.0
   - words typed: one group per type (proposals, orders, projects...), in the order of their best piece, the exact
     reference on top; « Show more » unfolds a group up to 30 pieces.

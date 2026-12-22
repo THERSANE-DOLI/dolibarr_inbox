@@ -1841,11 +1841,13 @@
 	function tagsHtml(row, dots) {
 		const entry = S.folders.get(row.folder);
 		const defs = entry ? entry.account.tags : [];
+		const off = tagsOff(entry && entry.account);
 		const shown = new Set();
 		const out = (row.tags || []).map(k => {
-			const d = tagOf(defs, k);
+			const d = tagOf(defs, k, off);
 			if (!d) {
-				if (!userKeyword(k)) {
+				// The keyword of an inactive tag is hidden; one set by a person in another software is shown raw
+				if (!userKeyword(k) || off.includes(String(k).toLowerCase())) {
 					return '';
 				}
 				return dots ? '<span class="ibx-tag ibx-tag--unknown ibx-tag--dot"><span aria-hidden="true">?</span><span class="ibx-sr-only">' + esc(String(k)) + '</span></span>'
@@ -1912,9 +1914,10 @@
 	function rowTint(row) {
 		const entry = S.folders.get(row.folder);
 		const defs = entry ? entry.account.tags : [];
+		const off = tagsOff(entry && entry.account);
 		let best = -1;
 		(row.tags || []).forEach(k => {
-			const d = tagOf(defs, k);
+			const d = tagOf(defs, k, off);
 			const i = d && d.tint ? defs.indexOf(d) : -1;
 			if (i >= 0 && (best < 0 || i < best)) {
 				best = i;
@@ -1932,28 +1935,34 @@
 		const c = rowTint(row);
 		return c ? { cls: ' has-tint', style: ' style="--ibx-row-tint:' + c + '"' } : { cls: '', style: '' };
 	}
+	/** Keywords of the inactive tags of a mailbox, in lower case: hidden on its mails, never the alias of another tag */
+	function tagsOff(account) {
+		return account && Array.isArray(account.tags_off) ? account.tags_off : [];
+	}
 	/**
 	 * Tag of a keyword in the active tags of a mailbox (in their order): its keyword, else $labelN of Thunderbird as an
-	 * alias of the tag of the key N when no tag has this keyword (a tag of Thunderbird with the same name as a tag of
-	 * the list but another keyword). Same rule on the server for the filter (InboxTag::keywordAliases)
+	 * alias of the tag of the key N when no tag of the list has this keyword, active or not (a tag of Thunderbird with
+	 * the same name as a tag of the list but another keyword). The keyword of an inactive tag is no tag: hidden, not
+	 * replaced by the next one. Same rule on the server for the filter (InboxTag::keywordAliases)
 	 * @param {Array<Object>} defs Active tags of the mailbox, in order
 	 * @param {string} k Keyword
+	 * @param {Array<string>} [off] Keywords of the inactive tags of the mailbox, in lower case (tagsOff)
 	 * @return {Object|null}
 	 */
-	function tagOf(defs, k) {
+	function tagOf(defs, k, off) {
 		const l = String(k).toLowerCase();
 		const d = defs.find(x => x.keyword.toLowerCase() === l);
 		if (d) {
 			return d;
 		}
 		const m = /^\$label([1-9])$/.exec(l);
-		return m ? (defs[+m[1] - 1] || null) : null;
+		return m && !(off || []).includes(l) ? (defs[+m[1] - 1] || null) : null;
 	}
 	/** Keywords of a mail that are this tag (its keyword or its alias $labelN) */
-	function keywordsOfTag(defs, row, keyword) {
+	function keywordsOfTag(defs, row, keyword, off) {
 		const l = keyword.toLowerCase();
 		return (row.tags || []).filter(k => {
-			const d = tagOf(defs, k);
+			const d = tagOf(defs, k, off);
 			return d ? d.keyword.toLowerCase() === l : String(k).toLowerCase() === l;
 		});
 	}
@@ -5552,7 +5561,9 @@
 			return null;
 		}
 		if (n === 0) {
-			const all = Array.from(new Set(rows.flatMap(r => r.tags || []))).filter(k => k.charAt(0) !== '$' || /^\$label\d$/i.test(k));
+			// The tags seen on the mails: the keywords of the inactive tags, hidden, stay
+			const off = tagsOff(a);
+			const all = Array.from(new Set(rows.flatMap(r => r.tags || []))).filter(k => (k.charAt(0) !== '$' || /^\$label\d$/i.test(k)) && !off.includes(k.toLowerCase()));
 			return all.length ? runAction('tag', ids, { remove: all }, { quiet: ids.length < 2 }) : null;
 		}
 		const def = (a.tags || [])[n - 1];
@@ -5562,9 +5573,10 @@
 		const rows = ids.map(rowOf).filter(Boolean);
 		const a = rows.length ? accountOfRow(rows[0]) : null;
 		const defs = a ? (a.tags || []) : [];
-		const all = rows.every(r => keywordsOfTag(defs, r, keyword).length > 0);
+		const off = tagsOff(a);
+		const all = rows.every(r => keywordsOfTag(defs, r, keyword, off).length > 0);
 		// Removed: the keyword and its alias $labelN set by Thunderbird (else the tag would stay on the server)
-		const remove = Array.from(new Set([keyword].concat(rows.flatMap(r => keywordsOfTag(defs, r, keyword)))));
+		const remove = Array.from(new Set([keyword].concat(rows.flatMap(r => keywordsOfTag(defs, r, keyword, off)))));
 		// One mail: the tag is seen on it and undone by the same key, no toast (several mails: « Undo »)
 		return runAction('tag', ids, all ? { remove } : { add: [keyword] }, { quiet: ids.length < 2 });
 	}
@@ -5582,9 +5594,10 @@
 		const rows = ids.map(rowOf).filter(Boolean);
 		const a = accountOfRow(rows[0]);
 		const defs = a ? (a.tags || []) : [];
+		const off = tagsOff(a);
 		const why = refusal('tag', ids);
 		// Each tag with a dot of its colour and its border: the one to put is seen at once (the label stays written)
-		const items = defs.map((d, i) => ({ swatch: tagDot(d), label: d.label, key: i < 9 ? String(i + 1) : '', checked: rows.every(r => keywordsOfTag(defs, r, d.keyword).length > 0),
+		const items = defs.map((d, i) => ({ swatch: tagDot(d), label: d.label, key: i < 9 ? String(i + 1) : '', checked: rows.every(r => keywordsOfTag(defs, r, d.keyword, off).length > 0),
 			disabled: !!why, run: () => toggleTag(ids, d.keyword) }));
 		if (!items.length) {
 			items.push({ note: t('InboxNoTags') });
