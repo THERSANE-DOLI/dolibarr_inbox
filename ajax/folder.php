@@ -159,6 +159,8 @@ switch ($action) {
 		$live = new InboxLive($db);
 		foreach ($accounts as $account) {
 			$account->loadSyncState();
+			// Tags of the mailbox (its own list or the global one): the active ones, and the keywords of the inactive ones
+			$tagsOf = $tagHelper->forApplication($account);
 			// Protected with its content (1.89.0): its folders read live on the server while unlocked, nothing when locked
 			if ($account->isLive()) {
 				$unlocked = InboxProtect::isUnlocked((int) $account->id);
@@ -180,11 +182,8 @@ switch ($action) {
 					'fulltext' => '',
 					'away' => $aways[(int) $account->id] ?? null,
 					'marks' => (object) array(),
-					'tags' => array_values(array_map(function ($t) {
-						return array('keyword' => $t['keyword'], 'label' => $t['label'], 'color' => $t['color'], 'border' => $t['border'], 'tint' => (int) $t['tint']);
-					}, array_filter($tagHelper->listTags($account->tags_mode === 'own' ? (int) $account->id : 0), function ($t) {
-						return (int) $t['status'] === 1;
-					}))),
+					'tags' => $tagsOf['tags'],
+					'tags_off' => $tagsOf['off'],
 					'protected' => 1,
 					'protect_level' => 'content',
 					'locked' => $unlocked ? 0 : 1,
@@ -220,12 +219,9 @@ switch ($action) {
 				'away' => $aways[(int) $account->id] ?? null,
 				'marks' => (object) $marks,
 				'flagged' => $flagged[(int) $account->id] ?? 0,
-				// Tags of the mailbox (its own list or the global one): keyword => label, color, border and colour of the rows
-				'tags' => array_values(array_map(function ($t) {
-					return array('keyword' => $t['keyword'], 'label' => $t['label'], 'color' => $t['color'], 'border' => $t['border'], 'tint' => (int) $t['tint']);
-				}, array_filter($tagHelper->listTags($account->tags_mode === 'own' ? (int) $account->id : 0), function ($t) {
-					return (int) $t['status'] === 1;
-				}))),
+				// Active tags: keyword => label, color, border and colour of the rows; keywords of the inactive ones, hidden
+				'tags' => $tagsOf['tags'],
+				'tags_off' => $tagsOf['off'],
 				// Protected for its password (1.89.0): the index as the others, synchronised while a session unlocked it
 				'protected' => $account->isProtected() ? 1 : 0,
 				'protect_level' => $account->isProtected() ? 'password' : '',

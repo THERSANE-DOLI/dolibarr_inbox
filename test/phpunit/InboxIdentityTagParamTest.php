@@ -110,6 +110,48 @@ class InboxIdentityTagParamTest extends InboxTestCase
 	}
 
 	/**
+	 * An inactive tag is hidden, not replaced: its keyword $labelN is never the alias of the tag of the key N
+	 *
+	 * @return void
+	 */
+	public function testInactiveTagNotAliased()
+	{
+		global $conf;
+
+		$a = $this->box(true);
+		$tag = new InboxTag($this->db);
+		$tag->setMode($this->admin, $a, 'own');
+		foreach ($tag->listTags($a->id) as $t) {
+			$tag->delete($t['id']);
+		}
+		// Own list: Important ($label1) first, then Client ($label4), as Thunderbird numbers them
+		$p = $this->db->prefix();
+		foreach (array(array('$label1', 'Important', 1), array('$label4', 'Client', 2)) as $t) {
+			$sql = "INSERT INTO ".$p."inbox_tag (entity, fk_account, keyword, label, color, position, status, date_creation) VALUES (";
+			$sql .= ((int) $conf->entity).", ".((int) $a->id).", '".$this->db->escape($t[0])."', '".$t[1]."', '#FF0000', ".$t[2].", 1, '".$this->db->idate(dol_now())."')";
+			$this->assertTrue((bool) $this->db->query($sql));
+		}
+		$ids = array_column($tag->listTags($a->id), 'id', 'keyword');
+		$this->assertSame(array('$label2' => array((int) $a->id)), $tag->keywordAliases('$label4', array($a->id)), 'both active: Client is the key 2, $label2 (no tag has it) its alias');
+		$this->assertSame(array('tags' => array('$label1', '$label4'), 'off' => array()), array(
+			'tags' => array_column($tag->forApplication($a)['tags'], 'keyword'), 'off' => $tag->forApplication($a)['off']));
+
+		// Important set inactive: Client becomes the key 1, but $label1 stays the keyword of Important, hidden
+		$tag->update($this->admin, $ids['$label1'], 'Important', '#FF0000', 0);
+		$this->assertSame(array(), $tag->keywordAliases('$label4', array($a->id)), 'the keyword of an inactive tag is not the alias of the next one');
+		$app = $tag->forApplication($a);
+		$this->assertSame(array('$label4'), array_column($app['tags'], 'keyword'), 'active tags only');
+		$this->assertSame(array('$label1'), $app['off'], 'keywords of the inactive tags, for the application to hide them');
+
+		// Important removed from the list: $label1 is a tag of Thunderbird unknown to the list, the alias of the key 1
+		$tag->delete($ids['$label1']);
+		$this->assertSame(array('$label1' => array((int) $a->id)), $tag->keywordAliases('$label4', array($a->id)));
+		$this->assertSame(array(), $tag->forApplication($a)['off']);
+		$tag->delete($ids['$label4']);
+		$tag->setMode($this->admin, $a, 'global');
+	}
+
+	/**
 	 * CA-16: cascade user + mailbox, user, setup, code
 	 *
 	 * @return void
