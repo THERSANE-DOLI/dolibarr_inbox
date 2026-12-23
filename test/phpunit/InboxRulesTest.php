@@ -27,6 +27,7 @@ if (PHP_SAPI !== 'cli') {
 	exit;
 }
 
+require_once __DIR__.'/InboxImapTestCase.php';
 dol_include_once('/inbox/class/inboxrules.class.php');
 
 /**

@@ -51,6 +51,8 @@ class InboxEventTest extends InboxTestCase
 		$this->mode = getDolGlobalString('INBOX_REACTIVITY');
 		$conf->global->INBOX_REACTIVITY = 'fast';
 		InboxAssign::clearCache();
+		// The events of the previous tests were deleted, not their numbers: without a last row, the gap may pass MAX_SCAN
+		$this->db->query("INSERT INTO ".$this->db->prefix()."inbox_event (entity, fk_account, fk_user_target, type, datec) VALUES (1, 0, 999999999, 'flag', '".$this->db->idate(dol_now())."')");
 	}
 
 	/**
@@ -61,6 +63,7 @@ class InboxEventTest extends InboxTestCase
 		global $conf;
 
 		$conf->global->INBOX_REACTIVITY = $this->mode;
+		$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_event WHERE fk_user_target = 999999999");
 		parent::tearDown();
 	}
 
