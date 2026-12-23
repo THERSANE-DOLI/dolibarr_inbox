@@ -287,7 +287,8 @@
 	}
 
 	// Helpers of the pages, for the shared modules (js/inbox-rules.js)
-	I.settingsUi = { skeleton: lines => skeleton(lines), errorBox: (err, retry) => errorBox(err, retry) };
+	I.settingsUi = { skeleton: lines => skeleton(lines), errorBox: (err, retry) => errorBox(err, retry),
+		awayFieldHtml: id => awayFieldHtml(id), awayField: (root, value, isHtml, preview) => awayField(root, value, isHtml, preview) };
 
 	// ---------- Mailboxes: list ----------
 	async function renderAccounts(main, parts) {
@@ -2105,13 +2106,7 @@
 			// Signature (1.51.0): the editor of the writing, faithful to the inline styles; the textarea stays the value of
 			// the form and the HTML source mode
 			+ '<div class="ibx-formrow"><span class="ibx-formrow__label" id="f-signature-label">' + th('InboxIdentitySignature') + '</span><div>'
-			+ '<div class="ibx-tpledit__tools ibx-js-sigtools" role="toolbar" aria-label="' + th('InboxFmtToolbar') + '">'
-			+ [['bold', 'fmt-bold', 'InboxFmtBold'], ['italic', 'fmt-italic', 'InboxFmtItalic'], ['underline', 'fmt-underline', 'InboxFmtUnderline'], ['color', 'fmt-color', 'InboxFmtColor'], null,
-				['link', 'link', 'InboxFmtLink'], ['image', 'file-image', 'InboxSignatureImage'], ['clearFormat', 'fmt-clear', 'InboxFmtClear'], null,
-				['undo', 'undo', 'InboxFmtUndo'], ['redo', 'redo', 'InboxFmtRedo'], null, ['variable', 'variable', 'InboxVarInsert'], ['source', 'fmt-source', 'InboxFmtSource']]
-				.map(x => (x ? '<button type="button" class="ibx-tbtn" data-cmd="' + x[0] + '" title="' + th(x[2]) + '" aria-label="' + th(x[2]) + '"' + (x[0] === 'source' ? ' aria-pressed="false"' : '') + (x[0] === 'variable' ? ' aria-haspopup="listbox" aria-expanded="false" disabled' : '') + '>' + ic(x[1], 'ibx-tbtn__icon') + '</button>' : '<span class="ibx-compose__sep" aria-hidden="true"></span>')).join('')
-			+ '<input type="color" class="ibx-sigcolor ibx-js-sigcolor" tabindex="-1" aria-hidden="true" value="#d31b11">'
-			+ '</div>'
+			+ richTools()
 			+ '<div class="ibx-tpledit__editor ibx-js-sigeditor" aria-labelledby="f-signature-label"></div>'
 			+ '<textarea class="ibx-field ibx-sigsource" id="f-signature" name="signature" rows="12" spellcheck="false" aria-labelledby="f-signature-label" hidden>' + esc(identity.signature) + '</textarea>'
 			+ '<div class="ibx-formrow__help">' + th('InboxSignatureHelp') + '</div><div class="ibx-inline" style="margin-top:.5rem"><button type="button" class="ibx-btn ibx-btn--sm ibx-js-profiles">' + ic('download') + ' ' + th('InboxImportFromDolibarr') + '</button>'
@@ -2160,20 +2155,32 @@
 		});
 	}
 
+	/** Toolbar of the editor of a signature, or of an automatic answer (1.190.0): richEditor() drives it */
+	function richTools() {
+		return '<div class="ibx-tpledit__tools ibx-js-sigtools" role="toolbar" aria-label="' + th('InboxFmtToolbar') + '">'
+			+ [['bold', 'fmt-bold', 'InboxFmtBold'], ['italic', 'fmt-italic', 'InboxFmtItalic'], ['underline', 'fmt-underline', 'InboxFmtUnderline'], ['color', 'fmt-color', 'InboxFmtColor'], null,
+				['link', 'link', 'InboxFmtLink'], ['image', 'file-image', 'InboxSignatureImage'], ['clearFormat', 'fmt-clear', 'InboxFmtClear'], null,
+				['undo', 'undo', 'InboxFmtUndo'], ['redo', 'redo', 'InboxFmtRedo'], null, ['variable', 'variable', 'InboxVarInsert'], ['source', 'fmt-source', 'InboxFmtSource']]
+				.map(x => (x ? '<button type="button" class="ibx-tbtn" data-cmd="' + x[0] + '" title="' + th(x[2]) + '" aria-label="' + th(x[2]) + '"' + (x[0] === 'source' ? ' aria-pressed="false"' : '') + (x[0] === 'variable' ? ' aria-haspopup="listbox" aria-expanded="false" disabled' : '') + '>' + ic(x[1], 'ibx-tbtn__icon') + '</button>' : '<span class="ibx-compose__sep" aria-hidden="true"></span>')).join('')
+			+ '<input type="color" class="ibx-sigcolor ibx-js-sigcolor" tabindex="-1" aria-hidden="true" value="#d31b11">'
+			+ '</div>';
+	}
+
 	/**
-	 * Editor of the signature in the dialog of an identity: the textarea name="signature" holds the value (save, import
-	 * from Dolibarr or from a file write into it and fire « change »), shown as it is in the HTML source mode
-	 * @param {HTMLElement} d       Dialog
-	 * @param {object}      account Mailbox of the identity
-	 * @returns {Promise<object|null>} {sync(), destroy()}
+	 * Editor of a signature or of an automatic answer: the textarea holds the value (what writes into it from outside
+	 * fires « change »), shown as it is in the HTML source mode
+	 * @param {HTMLElement} root    Holds the toolbar (richTools), the editor and the textarea .ibx-sigsource
+	 * @param {string}      label   Name of the field
+	 * @param {Function}    preview Gives the variables: Promise<{keys, values}>
+	 * @returns {Promise<object|null>} {sync(), destroy(), focus()}, null when no editor starts
 	 */
-	async function signatureEditor(d, account) {
-		const ta = $('[name="signature"]', d);
-		const box = $('.ibx-js-sigeditor', d);
-		const tools = $('.ibx-js-sigtools', d);
+	async function richEditor(root, label, preview) {
+		const ta = $('.ibx-sigsource', root);
+		const box = $('.ibx-js-sigeditor', root);
+		const tools = $('.ibx-js-sigtools', root);
 		let editor;
 		try {
-			editor = await I.editors.create(box, { html: ta.value, label: t('InboxIdentitySignature'), nativeTools: tools });
+			editor = await I.editors.create(box, { html: ta.value, label, nativeTools: tools });
 		} catch (err) {
 			// No editor: the HTML source, as before
 			tools.hidden = true;
@@ -2241,28 +2248,6 @@
 				editor.setHtml(ta.value);
 			}
 		});
-		// Preview as the writing will show it (1.53.0): the variables replaced for the user, those nothing replaces named
-		const form = $('form', d);
-		const prevBox = $('.ibx-js-sigprevbox', d);
-		const preview = async () => {
-			sync();
-			return post('identity', 'preview', { id: account.id, name: form.elements.name.value, email: form.elements.email.value, reply_to: form.elements.reply_to.value, signature: ta.value });
-		};
-		$('.ibx-js-sigprev', d).addEventListener('click', async () => {
-			prevBox.hidden = false;
-			prevBox.innerHTML = '<p class="ibx-muted">' + th('InboxTemplatePreviewLoading') + '</p>';
-			let r;
-			try {
-				r = await preview();
-			} catch (err) {
-				prevBox.innerHTML = '<p class="ibx-formrow__error">' + esc(err.message) + '</p>';
-				return;
-			}
-			// Cleaned by the allow list of the mails on the server (no script, no event)
-			prevBox.innerHTML = (r.unknown.length ? '<p class="ibx-formrow__error">' + th('InboxSignatureUnknownVars', r.unknown.map(k => '__' + k + '__').join(', ')) + '</p>' : '')
-				+ '<div class="ibx-tpledit__prevbody"></div>';
-			$('.ibx-tpledit__prevbody', prevBox).innerHTML = r.html || '<p class="ibx-muted">' + th('InboxSignatureNo') + '</p>';
-		});
 		// The keys and what they give, from the server (those of the other modules too); read again at each opening
 		// (name or address of the identity typed since)
 		const pickBtn = $('[data-cmd="variable"]', tools);
@@ -2282,7 +2267,136 @@
 			// Written as __KEY__, plain text, as Dolibarr and the other modules write their signatures
 			varPicker(pickBtn, varKeys, varValues, k => editor.insertText('__' + k + '__'));
 		});
-		return { sync, destroy: () => editor.destroy() };
+		return { sync, focus: () => (source ? ta : editor).focus(), destroy: () => editor.destroy() };
+	}
+
+	/** Editor of the signature in the dialog of an identity, with its preview */
+	async function signatureEditor(d, account) {
+		const ta = $('[name="signature"]', d);
+		let ed = { sync: () => {} };
+		// Preview as the writing will show it (1.53.0): the variables replaced for the user, those nothing replaces named
+		const form = $('form', d);
+		const prevBox = $('.ibx-js-sigprevbox', d);
+		const preview = async () => {
+			ed.sync();
+			return post('identity', 'preview', { id: account.id, name: form.elements.name.value, email: form.elements.email.value, reply_to: form.elements.reply_to.value, signature: ta.value });
+		};
+		$('.ibx-js-sigprev', d).addEventListener('click', async () => {
+			prevBox.hidden = false;
+			prevBox.innerHTML = '<p class="ibx-muted">' + th('InboxTemplatePreviewLoading') + '</p>';
+			let r;
+			try {
+				r = await preview();
+			} catch (err) {
+				prevBox.innerHTML = '<p class="ibx-formrow__error">' + esc(err.message) + '</p>';
+				return;
+			}
+			// Cleaned by the allow list of the mails on the server (no script, no event)
+			prevBox.innerHTML = (r.unknown.length ? '<p class="ibx-formrow__error">' + th('InboxSignatureUnknownVars', r.unknown.map(k => '__' + k + '__').join(', ')) + '</p>' : '')
+				+ '<div class="ibx-tpledit__prevbody"></div>';
+			$('.ibx-tpledit__prevbody', prevBox).innerHTML = r.html || '<p class="ibx-muted">' + th('InboxSignatureNo') + '</p>';
+		});
+		const made = await richEditor(d, t('InboxIdentitySignature'), preview);
+		ed = made || ed;
+		return made;
+	}
+
+	/** A plain text as HTML: its blank lines are paragraphs */
+	const textToHtml = text => String(text).replace(/\r\n/g, '\n').trim().split(/\n{2,}/).map(p => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('');
+	/** Signature of the mailbox in an automatic answer: InboxAwayMessage::SIGNATURE */
+	const AWAY_SIGNATURE = '__INBOX_SIGNATURE__';
+
+	/** Field « message » of an automatic answer (1.190.0), brought to life by awayField() */
+	const awayFieldHtml = id => '<div class="ibx-awayfield ibx-js-awayfield">' + richTools() + '<div class="ibx-tpledit__editor ibx-js-sigeditor"></div>'
+		+ '<textarea class="ibx-field ibx-sigsource" id="' + esc(id) + '" rows="10" aria-label="' + th('InboxAwayText') + '" hidden></textarea>'
+		+ '<div class="ibx-inline ibx-awayfield__acts"><button type="button" class="ibx-btn ibx-btn--sm ibx-js-awaysign">' + ic('plus') + ' ' + th('InboxAwaySignAdd') + '</button>'
+		+ '<button type="button" class="ibx-btn ibx-btn--sm ibx-js-awayprev" aria-expanded="false">' + ic('open') + ' ' + th('InboxTemplatePreviewRun') + '</button></div>'
+		+ '<div class="ibx-tpledit__preview ibx-js-awayprevbox" hidden></div></div>';
+
+	/**
+	 * @param {HTMLElement} root    awayFieldHtml()
+	 * @param {string}      value   Message
+	 * @param {boolean}     isHtml  With its layout; a plain text (before 1.190.0) is shown in the editor, and becomes HTML once saved
+	 * @param {Function}    preview Given the HTML: Promise<{html, unknown, keys, values}>
+	 * @returns {object} {isHtml(), value(), html(), isEmpty(), setText(), focus(), destroy()}
+	 */
+	function awayField(root, value, isHtml, preview) {
+		const ta = $('.ibx-sigsource', root);
+		let rich = true;
+		let gone = false;
+		let ed = null;
+		ta.value = isHtml ? value : textToHtml(value);
+		const field = {
+			isHtml: () => rich,
+			value: () => {
+				if (ed) {
+					ed.sync();
+				}
+				return ta.value;
+			},
+			html: () => (rich ? field.value() : textToHtml(ta.value)),
+			isEmpty: () => {
+				const doc = new DOMParser().parseFromString(field.html().split(AWAY_SIGNATURE).join(''), 'text/html');
+				return !doc.body.textContent.replace(/\u200b/g, '').trim();
+			},
+			set: v => {
+				ta.value = v;
+				ta.dispatchEvent(new Event('change'));
+			},
+			setText: text => field.set(rich ? textToHtml(text) : text),
+			focus: () => (ed || ta).focus(),
+			destroy: () => {
+				gone = true;
+				if (ed) {
+					ed.destroy();
+					ed = null;
+				}
+			},
+		};
+		richEditor(root, t('InboxAwayText'), () => preview(field.html())).then(made => {
+			if (gone) {
+				if (made) {
+					made.destroy();
+				}
+				return;
+			}
+			ed = made;
+			if (!made && !isHtml) {
+				// No editor: a plain text stays one
+				rich = false;
+				ta.value = value;
+				$('.ibx-awayfield__acts', root).hidden = true;
+			}
+		});
+		$('.ibx-js-awaysign', root).addEventListener('click', () => {
+			const v = field.value();
+			if (v.includes(AWAY_SIGNATURE)) {
+				toast(t('InboxAwaySignThere'));
+			} else {
+				field.set(v + '<p>' + AWAY_SIGNATURE + '</p>');
+			}
+			field.focus();
+		});
+		const box = $('.ibx-js-awayprevbox', root);
+		const btn = $('.ibx-js-awayprev', root);
+		btn.addEventListener('click', async () => {
+			box.hidden = !box.hidden;
+			btn.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+			if (box.hidden) {
+				return;
+			}
+			box.innerHTML = '<p class="ibx-muted">' + th('InboxTemplatePreviewLoading') + '</p>';
+			try {
+				const typed = field.html();
+				const r = await preview(typed);
+				// Cleaned by the allow list of the mails on the server
+				box.innerHTML = (r.unknown.length ? '<p class="ibx-formrow__error">' + th('InboxAwayBadVars', r.unknown.map(k => '__' + k + '__').join(', ')) + '</p>' : '')
+					+ '<div class="ibx-tpledit__prevbody">' + I.safeHtml(r.html) + '</div>' + (typed.includes(AWAY_SIGNATURE) && !r.signature ? '<p class="ibx-muted">' + th('InboxSignatureNo') + '</p>' : '');
+			} catch (err) {
+				box.innerHTML = '<p class="ibx-formrow__error">' + esc(err.message) + '</p>';
+			}
+		});
+		return field;
 	}
 
 	/** Groups of the picker of the variables, by the start of the key (the first that matches) */

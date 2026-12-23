@@ -41,13 +41,13 @@ function inboxRulesFail(InboxRules $rules)
 	global $langs;
 
 	$code = (string) $rules->errorCode;
-	$http = array('not_found' => 404, 'no_manage' => 403, 'edited' => 409, 'busy' => 409, 'invalid' => 422, 'no_previous' => 409, 'server_refused' => 422);
+	$http = array('not_found' => 404, 'no_manage' => 403, 'edited' => 409, 'busy' => 409, 'invalid' => 422, 'away_vars' => 422, 'away_big' => 422, 'no_previous' => 409, 'server_refused' => 422);
 	$keys = array('not_found' => 'InboxErrorAccountNotFound', 'no_manage' => 'InboxRulesNoManage', 'edited' => 'InboxRulesEdited', 'busy' => 'InboxRulesBusy', 'invalid' => 'InboxRulesInvalid',
-		'no_previous' => 'InboxRulesNoPrevious', 'server_refused' => 'InboxRulesRefused', 'sieve_disabled' => 'InboxTestSieveDisabled', 'sieve_auth' => 'InboxRulesAuth',
+		'away_vars' => 'InboxAwayBadVars', 'away_big' => 'InboxAwayTooBig', 'no_previous' => 'InboxRulesNoPrevious', 'server_refused' => 'InboxRulesRefused', 'sieve_disabled' => 'InboxTestSieveDisabled', 'sieve_auth' => 'InboxRulesAuth',
 		'sieve_tls' => 'InboxTestSieveTls', 'sieve_no_tls' => 'InboxTestSieveNoTls');
 	$detail = in_array($code, array('server_refused', 'sieve_connect', 'invalid'), true) ? (string) $rules->error : '';
 	dol_syslog('inbox rules '.$code.' '.$rules->error, LOG_WARNING);
-	inboxAjaxReply(array('error' => $langs->transnoentities($keys[$code] ?? 'InboxRulesUnavailable'), 'code' => $code, 'detail' => dol_trunc($detail, 500)), $http[$code] ?? 502);
+	inboxAjaxReply(array('error' => $langs->transnoentities($keys[$code] ?? 'InboxRulesUnavailable', $code === 'away_vars' ? (string) $rules->error : ''), 'code' => $code, 'detail' => dol_trunc($detail, 500)), $http[$code] ?? 502);
 }
 
 /**
@@ -131,6 +131,11 @@ switch ($action) {
 			inboxRulesFail($rules);
 		}
 		inboxAjaxReply(inboxRulesState($rules, $account, $res));
+		// no break
+
+	case 'awaypreview':
+		// The message being written as the mailbox will send it, the variables it can hold (1.190.0); nothing saved
+		inboxAjaxReply((new InboxAwayMessage($db))->preview($account, (string) inboxAjaxParam('text', 'none')));
 		// no break
 
 	case 'holiday':

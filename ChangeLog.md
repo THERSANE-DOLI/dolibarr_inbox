@@ -1,5 +1,11 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: automatic answers with their layout, variables and the signature of the mailbox :   1.190.0
+  - out of office of a mailbox and common one: editor with preview, sent as HTML and text. One common message gives each
+    mailbox its own signature, written again when the signature changes.
+  - the variables of a user or of a customer are refused; subject left empty: « Re: » and the subject received.
+  - the plain texts already saved are sent as before. To activate again: columns.
+
 - NEW: the bell reminds of an approved leave without out of office :   1.189.0
   - module Leave requests: the owner of a personal mailbox is told of the working days that neither his out of office
     nor a common one answers, 3 times at most, and of an answer left after a leave cancelled or moved.

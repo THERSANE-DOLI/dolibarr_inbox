@@ -504,6 +504,9 @@
 		if (!st) {
 			return;
 		}
+		if (box._awayField) {
+			box._awayField.destroy();
+		}
 		const a = Object.assign({}, st.away || {});
 		if (!a.from) {
 			const d = new Date();
@@ -530,9 +533,9 @@
 			+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxAwayPeriod') + '</span><div><div class="ibx-dates"><label>' + th('InboxAwayFrom') + ' <input class="ibx-field" style="width:auto" type="date" id="awayFrom" value="' + esc(a.from) + '"></label>'
 			+ '<label>' + th('InboxAwayTo') + ' <input class="ibx-field" style="width:auto" type="date" id="awayTo" value="' + esc(a.to) + '"></label></div>'
 			+ '<div class="ibx-formrow__help">' + th(dated ? 'InboxAwayPeriodHelp' : 'InboxAwayPeriodNoDate') + '</div></div></div>'
-			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="awaySubject">' + th('InboxAwaySubject') + '</label><div><input class="ibx-field" id="awaySubject" maxlength="200" autocomplete="off" value="' + esc(a.subject || t('InboxAwaySubjectDefault')) + '">'
+			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="awaySubject">' + th('InboxAwaySubject') + '</label><div><input class="ibx-field" id="awaySubject" maxlength="200" autocomplete="off" placeholder="' + th('InboxAwaySubjectRe') + '" value="' + esc(a.subject || (a.text ? '' : t('InboxAwaySubjectDefault'))) + '">'
 			+ '<div class="ibx-formrow__help">' + th('InboxAwaySubjectHelp') + '</div></div></div>'
-			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="awayText">' + th('InboxAwayText') + '</label><div><textarea class="ibx-field" id="awayText" rows="7" maxlength="5000">' + esc(a.text || '') + '</textarea>'
+			+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxAwayText') + '</span><div>' + (ro ? '<div class="ibx-camail"><div class="ibx-camail__text' + (a.html ? ' is-html' : '') + '">' + (a.html ? I.safeHtml(a.text || '') : esc(a.text || '')) + '</div></div>' : I.settingsUi.awayFieldHtml('awayText'))
 			+ '<div class="ibx-formrow__help">' + th('InboxAwayTextHelp') + '</div></div></div>'
 			+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="awayDays">' + th('InboxAwayDays') + '</label><div class="ibx-inline">' + th('InboxAwayDaysBefore') + ' <input class="ibx-field ibx-field--narrow" type="number" min="1" max="30" inputmode="numeric" id="awayDays" value="' + esc(a.days || 1) + '" style="width:4rem;margin:0 .375rem"> ' + th('InboxAwayDaysAfter') + '</div></div>'
 			+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxAwayAddresses') + '</span><div>' + (st.addresses || []).map(x => '<label class="ibx-check" style="display:flex"><input type="checkbox" data-addr="' + esc(x) + '"' + (a.addr.includes(x) ? ' checked' : '') + '> ' + esc(x) + '</label>').join('')
@@ -543,8 +546,10 @@
 		if (ro) {
 			return;
 		}
+		const field = I.settingsUi.awayField($('.ibx-js-awayfield', box), a.text || '', !!a.html, text => post('rules', 'awaypreview', { id: account.id, text }));
+		box._awayField = field;
 		const read = on => ({
-			on, from: $('#awayFrom', box).value, to: $('#awayTo', box).value, subject: $('#awaySubject', box).value.trim(), text: $('#awayText', box).value,
+			on, html: field.isHtml() ? 1 : 0, from: $('#awayFrom', box).value, to: $('#awayTo', box).value, subject: $('#awaySubject', box).value.trim(), text: field.value(),
 			days: Math.max(1, Math.min(30, +$('#awayDays', box).value || 1)), addr: $$('[data-addr]', box).filter(x => x.checked).map(x => x.dataset.addr),
 		});
 		const save = async on => {
@@ -553,9 +558,9 @@
 				toast(t('InboxAwayBadDates'), { error: true });
 				return;
 			}
-			if (on && !v.text.trim()) {
+			if (on && field.isEmpty()) {
 				toast(t('InboxAwayNoText'), { error: true });
-				$('#awayText', box).focus();
+				field.focus();
 				return;
 			}
 			const res = await rulesSave(account, 'away', { away: JSON.stringify(v) });
@@ -583,17 +588,16 @@
 				prepared = true;
 				$('#awayFrom', box).value = x.need[0];
 				$('#awayTo', box).value = x.need[1];
-				const text = $('#awayText', box);
-				const old = !!text.value.trim();
+				const old = !field.isEmpty();
 				if (!old) {
 					const long = d => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
-					text.value = t('InboxHolidayHello') + '\n\n' + t(x.need[0] === x.need[1] ? 'InboxHolidayMessageDay' : 'InboxHolidayMessage', long(x.need[0]), long(x.need[1]));
+					field.setText(t('InboxHolidayHello') + '\n\n' + t(x.need[0] === x.need[1] ? 'InboxHolidayMessageDay' : 'InboxHolidayMessage', long(x.need[0]), long(x.need[1])));
 				}
 				$('.ibx-js-awaysave', box).textContent = t('InboxHolidaySaveOn');
 				// A text of the last time often holds its dates
 				toast(t(old ? 'InboxHolidayPreparedOld' : 'InboxHolidayPrepared'));
-				text.scrollIntoView({ block: 'center' });
-				text.focus({ preventScroll: true });
+				$('.ibx-js-awayfield', box).scrollIntoView({ block: 'center' });
+				field.focus();
 			} else {
 				b.disabled = true;
 				try {

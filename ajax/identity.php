@@ -23,6 +23,7 @@
 
 require __DIR__.'/inbox_ajax.inc.php';
 dol_include_once('/inbox/class/inboxidentity.class.php');
+dol_include_once('/inbox/class/inboxrules.class.php');
 
 $action = (string) inboxAjaxParam('action', 'aZ09');
 inboxAjaxStart(in_array($action, array('save', 'delete', 'preview'), true));
@@ -64,6 +65,7 @@ switch ($action) {
 		if ($result <= 0) {
 			inboxAjaxError(inboxAjaxTransErrors($identity->errors ? $identity->errors : array($identity->error)), 422);
 		}
+		(new InboxRules($db))->identityChanged($account);
 		inboxAjaxReply(array('identities' => inboxIdentityList($identities, (int) $account->id)));
 		// no break
 
@@ -73,6 +75,7 @@ switch ($action) {
 			inboxAjaxNotFound();
 		}
 		$identity->delete();
+		(new InboxRules($db))->identityChanged($account);
 		inboxAjaxReply(array('identities' => inboxIdentityList($identities, (int) $account->id)));
 		// no break
 

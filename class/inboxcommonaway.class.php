@@ -24,6 +24,7 @@
 require_once __DIR__.'/inboxaccount.class.php';
 require_once __DIR__.'/inboxaccess.class.php';
 require_once __DIR__.'/inboxactionlog.class.php';
+require_once __DIR__.'/inboxawaymessage.class.php';
 
 /**
  * The common out of office lives in the database; InboxRules writes it in the Sieve script of each mailbox, after the
@@ -118,6 +119,21 @@ class InboxCommonAway
 	}
 
 	/**
+	 * fullText() of a message with its layout (1.190.0), its variables still in it
+	 *
+	 * @param string                                $lang  Language of the first text
+	 * @param string                                $text  First text (HTML)
+	 * @param list<array{lang:string,text:string}> $texts The others
+	 * @return string
+	 */
+	public static function fullHtml($lang, $text, array $texts)
+	{
+		return InboxAwayMessage::join(array_map(function ($x) {
+			return array('name' => self::LANGUAGES[$x['lang']] ?? '', 'text' => (string) $x['text']);
+		}, array_merge(array(array('lang' => $lang, 'text' => $text)), $texts)));
+	}
+
+	/**
 	 * @param object $r Row of a common out of office
 	 * @return array{lang:string,texts:list<array{lang:string,text:string}>} Empty before the activation of 1.188.0
 	 */
@@ -199,8 +215,20 @@ class InboxCommonAway
 			." WHERE l.fk_account = ".((int) $accountId)." AND l.status = ".self::LINK_IN." AND a.status = ".self::STATUS_ON
 			." AND a.date_to >= '".$this->db->escape(self::today(-1))."' ORDER BY a.date_from, a.rowid LIMIT 50");
 		$items = array();
+		$account = null;
 		foreach ($rows as $r) {
 			$t = self::textsOf($r);
+			if (!empty($r->is_html)) {
+				if (!$account) {
+					$account = new InboxAccount($this->db);
+					$account->fetch((int) $accountId);
+				}
+				// Filled for this mailbox: its signature changed is another fingerprint, so written again
+				$html = (new InboxAwayMessage($this->db))->render($account, self::fullHtml($t['lang'], (string) $r->message, $t['texts']))['html'];
+				$items[] = array('id' => (int) $r->rowid, 'from' => substr((string) $r->date_from, 0, 10), 'to' => substr((string) $r->date_to, 0, 10),
+					'subject' => (string) $r->subject, 'text' => '', 'days' => (int) $r->days, 'mime' => InboxAwayMessage::mime($html));
+				continue;
+			}
 			$items[] = array('id' => (int) $r->rowid, 'from' => substr((string) $r->date_from, 0, 10), 'to' => substr((string) $r->date_to, 0, 10),
 				'subject' => (string) $r->subject, 'text' => self::fullText($t['lang'], (string) $r->message, $t['texts']), 'days' => (int) $r->days);
 		}
@@ -370,7 +398,8 @@ class InboxCommonAway
 		$t = self::textsOf($r);
 
 		return array('id' => (int) $r->rowid, 'label' => (string) $r->label, 'from' => $from, 'to' => $to, 'subject' => (string) $r->subject, 'text' => (string) $r->message,
-			'lang' => $t['lang'], 'texts' => $t['texts'], 'full' => self::fullText($t['lang'], (string) $r->message, $t['texts']),
+			'lang' => $t['lang'], 'texts' => $t['texts'], 'html' => (int) ($r->is_html ?? 0),
+			'full' => empty($r->is_html) ? self::fullText($t['lang'], (string) $r->message, $t['texts']) : self::fullHtml($t['lang'], (string) $r->message, $t['texts']),
 			'days' => (int) $r->days, 'status' => (int) $r->status, 'phase' => $phase);
 	}
 
@@ -507,8 +536,15 @@ class InboxCommonAway
 			." WHERE l.fk_account = ".((int) $accountId)." AND a.date_to >= '".$this->db->escape(self::today())."'"
 			." AND (l.written = 1 OR (a.status = ".self::STATUS_ON." AND l.status IN (".self::LINK_IN.", ".self::LINK_LEFT."))) ORDER BY a.date_from, a.rowid LIMIT 50");
 
-		return array_map(function ($r) {
+		$account = new InboxAccount($this->db);
+		$account->fetch((int) $accountId);
+
+		return array_map(function ($r) use ($account) {
 			$x = self::shape($r);
+			if ($x['html']) {
+				// As this mailbox sends it
+				$x['full'] = (new InboxAwayMessage($this->db))->render($account, $x['full'])['html'];
+			}
 			$wanted = $x['status'] === self::STATUS_ON && (int) $r->linkstatus === self::LINK_IN;
 			$x['in'] = (int) $r->linkstatus === self::LINK_IN;
 			$x['state'] = $wanted ? ((string) $r->common_away_state !== '' ? (string) $r->common_away_state : self::STATE_PENDING) : '';
@@ -547,7 +583,7 @@ class InboxCommonAway
 	 *
 	 * @param User                $user User
 	 * @param int                 $id   0 = new
-	 * @param array<string,mixed> $data label, from, to, subject, text, lang, texts (other languages), days, accounts (ids)
+	 * @param array<string,mixed> $data label, from, to, subject, text, html (texts with their layout), lang, texts (other languages), days, accounts (ids)
 	 * @param bool                $on   Turn it on
 	 * @return int Id, < 0 if KO ($this->error)
 	 */
@@ -572,13 +608,26 @@ class InboxCommonAway
 		$from = $date($data['from'] ?? '');
 		$to = $date($data['to'] ?? '');
 		$subject = $line($data['subject'] ?? '', 200);
-		$text = mb_substr(str_replace("\r\n", "\n", (string) ($data['text'] ?? '')), 0, 5000, 'UTF-8');
+		$html = !empty($data['html']);
+		$tooBig = false;
+		$body = function ($v) use ($html, &$tooBig) {
+			if (!$html) {
+				return mb_substr(str_replace("\r\n", "\n", (string) $v), 0, 5000, 'UTF-8');
+			}
+			$clean = InboxAwayMessage::clean($v);
+			$tooBig = $tooBig || ($clean === '' && mb_strlen((string) $v, 'UTF-8') > InboxAwayMessage::MAX_HTML);
+			return $clean;
+		};
+		$isEmpty = function ($v) use ($html) {
+			return $html ? InboxAwayMessage::isEmpty($v) : trim($v) === '';
+		};
+		$text = $body($data['text'] ?? '');
 		$days = max(1, min(30, (int) ($data['days'] ?? 1)));
 		$lang = isset(self::LANGUAGES[(string) ($data['lang'] ?? '')]) ? (string) $data['lang'] : self::defaultLang();
 		$texts = array();
 		foreach (array_slice(array_values((array) ($data['texts'] ?? array())), 0, self::MAX_TEXTS) as $x) {
 			if (is_array($x) && isset(self::LANGUAGES[(string) ($x['lang'] ?? '')])) {
-				$texts[] = array('lang' => (string) $x['lang'], 'text' => mb_substr(str_replace("\r\n", "\n", (string) ($x['text'] ?? '')), 0, 5000, 'UTF-8'));
+				$texts[] = array('lang' => (string) $x['lang'], 'text' => $body($x['text'] ?? ''));
 			}
 		}
 		// One turned on is never left half filled
@@ -592,8 +641,15 @@ class InboxCommonAway
 		if ($on && $to < self::today()) {
 			return $this->fail('InboxCommonAwayPast');
 		}
-		if ($on && trim($text) === '') {
+		if ($tooBig) {
+			return $this->fail('InboxAwayTooBig');
+		}
+		if ($on && $isEmpty($text)) {
 			return $this->fail('InboxAwayNoText');
+		}
+		$refused = $on && $html ? InboxAwayMessage::refused($text.' '.implode(' ', array_column($texts, 'text'))) : array();
+		if ($refused) {
+			return $this->fail('InboxAwayBadVars', '__'.implode('__, __', $refused).'__');
 		}
 		$seen = array($lang => 1);
 		foreach ($texts as $x) {
@@ -601,7 +657,7 @@ class InboxCommonAway
 				return $this->fail('InboxCommonAwaySameLang', self::LANGUAGES[$x['lang']]);
 			}
 			$seen[$x['lang']] = 1;
-			if ($on && trim($x['text']) === '') {
+			if ($on && $isEmpty($x['text'])) {
 				return $this->fail('InboxCommonAwayNoTextLang', self::LANGUAGES[$x['lang']]);
 			}
 		}
@@ -634,11 +690,11 @@ class InboxCommonAway
 		$status = $on ? self::STATUS_ON : ($away ? $away['status'] : self::STATUS_DRAFT);
 		$this->db->begin();
 		if ($away) {
-			$ok = $this->db->query("UPDATE ".$p."inbox_common_away SET label = ".$q($label).", date_from = ".$q($from).", date_to = ".$q($to).", subject = ".$q($subject).", message = ".$q($text).", lang = ".$q($lang).", translations = ".$q($translations).","
+			$ok = $this->db->query("UPDATE ".$p."inbox_common_away SET label = ".$q($label).", date_from = ".$q($from).", date_to = ".$q($to).", subject = ".$q($subject).", message = ".$q($text).", is_html = ".($html ? 1 : 0).", lang = ".$q($lang).", translations = ".$q($translations).","
 				." days = ".$days.", status = ".$status.", fk_user_modif = ".((int) $user->id)." WHERE rowid = ".((int) $id));
 		} else {
-			$ok = $this->db->query("INSERT INTO ".$p."inbox_common_away (entity, label, date_from, date_to, subject, message, lang, translations, days, status, date_creation, fk_user_creat) VALUES ("
-				.((int) $conf->entity).", ".$q($label).", ".$q($from).", ".$q($to).", ".$q($subject).", ".$q($text).", ".$q($lang).", ".$q($translations).", ".$days.", ".$status.", '".$this->db->idate(dol_now())."', ".((int) $user->id).")");
+			$ok = $this->db->query("INSERT INTO ".$p."inbox_common_away (entity, label, date_from, date_to, subject, message, is_html, lang, translations, days, status, date_creation, fk_user_creat) VALUES ("
+				.((int) $conf->entity).", ".$q($label).", ".$q($from).", ".$q($to).", ".$q($subject).", ".$q($text).", ".($html ? 1 : 0).", ".$q($lang).", ".$q($translations).", ".$days.", ".$status.", '".$this->db->idate(dol_now())."', ".((int) $user->id).")");
 			$id = $ok ? (int) $this->db->last_insert_id($p.'inbox_common_away') : 0;
 		}
 		$old = array();
@@ -680,6 +736,52 @@ class InboxCommonAway
 		}
 
 		return (int) $id;
+	}
+
+	/**
+	 * The message as one of the mailboxes sends it, and the mailboxes to look at before it is turned on
+	 *
+	 * @param int                 $accountId Mailbox of the preview, 0 = the first one of $ids that can be shown
+	 * @param array<string,mixed> $data      text, lang, texts (HTML)
+	 * @param int[]               $ids       Mailboxes picked
+	 * @return array<string,mixed>|null InboxAwayMessage::preview(), with account, nosign, lostsign, big (ids of mailboxes); null without mailbox
+	 */
+	public function preview($accountId, array $data, array $ids)
+	{
+		global $conf;
+
+		$texts = array_filter(array_slice(array_values((array) ($data['texts'] ?? array())), 0, self::MAX_TEXTS), 'is_array');
+		$html = InboxAwayMessage::clean(self::fullHtml((string) ($data['lang'] ?? ''), (string) ($data['text'] ?? ''), array_map(function ($x) {
+			return array('lang' => (string) ($x['lang'] ?? ''), 'text' => (string) ($x['text'] ?? ''));
+		}, $texts)));
+		$signs = strpos($html, '__'.InboxAwayMessage::SIGNATURE.'__') !== false;
+		$message = new InboxAwayMessage($this->db);
+		$out = null;
+		$look = array('nosign' => array(), 'lostsign' => array(), 'big' => array());
+		foreach (array_slice(array_unique(array_filter(array_map('intval', array_merge(array($accountId), $ids)))), 0, self::MAX_ACCOUNTS) as $id) {
+			$account = new InboxAccount($this->db);
+			if ($account->fetch($id) <= 0 || (int) $account->entity !== (int) $conf->entity || (int) $account->status !== InboxAccount::STATUS_ACTIVE) {
+				continue;
+			}
+			if ($out === null) {
+				$out = $message->preview($account, $html) + array('account' => $id);
+			}
+			if (!in_array($id, $ids, true)) {
+				continue;
+			}
+			$r = $message->render($account, $html);
+			if ($signs && !$r['signature']) {
+				$look['nosign'][] = $id;
+			}
+			if ($r['lost']) {
+				$look['lostsign'][] = $id;
+			}
+			if (strlen(InboxAwayMessage::mime($r['html'])) > InboxAwayMessage::MAX_MIME) {
+				$look['big'][] = $id;
+			}
+		}
+
+		return $out === null ? null : $out + $look;
 	}
 
 	/**

@@ -503,4 +503,190 @@ class InboxCommonAwayTest extends InboxImapTestCase
 		$c->apply($a);
 		$this->assertSame(array(), $send('c'));
 	}
+
+	/**
+	 * @param InboxAccount $a         Mailbox
+	 * @param string       $signature Signature of its default identity
+	 * @return InboxIdentity
+	 */
+	protected function signed(InboxAccount $a, $signature)
+	{
+		$i = new InboxIdentity($this->db);
+		$i->fk_account = (int) $a->id;
+		$i->email = self::BOX;
+		$i->name = 'Équipe <R&D>';
+		$i->signature = $signature;
+		$i->is_default = 1;
+		$i->status = 1;
+		$this->assertGreaterThan(0, $i->create($this->admin), $i->error);
+
+		return $i;
+	}
+
+	/**
+	 * Message with its layout (1.190.0): variables, signature, languages, always the same bytes
+	 *
+	 * @return void
+	 */
+	public function testMessage()
+	{
+		global $user, $langs;
+
+		$a = $this->ready();
+		$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_identity WHERE fk_account = ".((int) $a->id));
+		$m = new InboxAwayMessage($this->db);
+		$html = '<p>Fermé "Noël" ${env.x}, __INBOX_IDENTITY_NAME__</p><p>__INBOX_SIGNATURE__</p>';
+		$this->assertFalse($m->render($a, $html)['signature']);
+		$this->assertStringNotContainsString('__', $m->render($a, $html)['html'], 'no signature: nothing in its place');
+
+		$this->signed($a, '<table><tr><td>__MYCOMPANY_NAME__ __INBOX_IDENTITY_EMAIL__ [__USER_LASTNAME__][__ZZ_NOTHING__]</td></tr></table>');
+		$keep = array($user, $langs);
+		$r = $m->render($a, $html);
+		$this->assertSame($keep, array($user, $langs), 'user and language given back');
+		$this->assertTrue($r['signature']);
+		$this->assertStringContainsString('Équipe &lt;R&amp;D&gt;', $r['html']);
+		$this->assertStringContainsString('<div class="inbox-signature"><table', $r['html'], 'not inside a paragraph');
+		$this->assertStringContainsString(self::BOX.' [][]', $r['html'], 'nothing of a user, nothing unknown');
+		$this->assertSame(array('USER_LASTNAME', 'ZZ_NOTHING'), $r['lost']);
+		$this->assertStringContainsString(getDolGlobalString('MAIN_INFO_SOCIETE_NOM'), html_entity_decode($r['html']));
+
+		$this->assertSame(array(), InboxAwayMessage::refused($html));
+		$this->assertSame(array('USER_LASTNAME', 'THIRDPARTY_NAME', 'DAY', 'ZZ'), InboxAwayMessage::refused('__USER_LASTNAME__ __THIRDPARTY_NAME__ __DAY__ __ZZ__ __MYCOMPANY_NAME__'));
+		$this->assertTrue(InboxAwayMessage::isEmpty('<p>&nbsp;</p><p>__INBOX_SIGNATURE__</p>'));
+		$this->assertSame('', InboxAwayMessage::clean(str_repeat('x', InboxAwayMessage::MAX_HTML + 1)));
+		$this->assertStringNotContainsString('script', InboxAwayMessage::clean('<p onclick="x()">a</p><script>x()</script>'));
+
+		// Same bytes each time; nothing for Sieve to replace; the pictures inside
+		$pic = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+		$with = $r['html'].'<img src="data:image/png;base64,'.$pic.'"><img src="data:image/png;base64,'.$pic.'">';
+		$mime = InboxAwayMessage::mime($with);
+		$this->assertSame($mime, InboxAwayMessage::mime($with));
+		$this->assertStringNotContainsString('${', $mime);
+		$this->assertSame(1, substr_count($mime, 'Content-ID:'), 'the same picture once');
+		$this->assertLessThanOrEqual(120, max(array_map('strlen', explode("\r\n", $mime))));
+
+		$full = InboxCommonAway::fullHtml('fr', '<p>Fermé</p><p>__INBOX_SIGNATURE__</p>', array(array('lang' => 'en', 'text' => '<p>Closed __INBOX_SIGNATURE__</p>'), array('lang' => 'de', 'text' => '<p></p>')));
+		$this->assertSame(1, substr_count($full, '__INBOX_SIGNATURE__'), 'signed once');
+		$this->assertStringEndsWith('<p>__INBOX_SIGNATURE__</p>', $full);
+		$this->assertStringContainsString('English', $full);
+		$this->assertStringNotContainsString('Deutsch', $full);
+	}
+
+	/**
+	 * No subject: « Re: »; a plain text of before keeps its script
+	 *
+	 * @return void
+	 */
+	public function testScriptMessage()
+	{
+		$meta = array('saved' => 1, 'by' => 'x');
+		$away = array('on' => true, 'from' => '2026-12-28', 'to' => '2026-12-30', 'subject' => 'Absence', 'text' => 'Moi', 'days' => 1, 'addr' => array(self::BOX));
+		$plain = InboxRules::script(array(), $away, array(), 'Trash', self::EXT, '', $meta);
+		$this->assertStringContainsString("# Out of office\r\nif header :matches \"subject\" \"*\" { set \"insubject\" \"\${1}\"; }\r\nif allof(", $plain);
+		$this->assertStringContainsString("{\r\n\tvacation :days 1 :addresses \"".self::BOX."\" :subject \"Absence : \${insubject}\" \"Moi\";\r\n}", $plain);
+		$this->assertStringNotContainsString('resubject', $plain);
+		$this->assertSame('', InboxRules::read($plain)['own']);
+
+		$re = InboxRules::script(array(), array('subject' => '') + $away, array(), 'Trash', self::EXT, '', $meta);
+		$this->assertStringContainsString(':subject "Re: ${resubject}"', $re);
+		$this->assertStringNotContainsString(':subject', InboxRules::script(array(), array('subject' => '') + $away, array(), 'Trash', array('vacation'), '', $meta), 'the server writes it');
+
+		$own = array('hash' => sha1('x'), 'mime' => 'Content-Type: text/plain');
+		$html = InboxRules::script(array(), array('html' => 1, 'text' => '<p>__INBOX_SIGNATURE__</p>') + $away, array(), 'Trash', self::EXT, '', $meta + array('own' => $own));
+		$this->assertStringContainsString(':handle "inbox-away-2026-12-28"', $html);
+		$this->assertStringContainsString(':mime "Content-Type: text/plain"', $html);
+		$back = InboxRules::read($html);
+		$this->assertSame(sha1('x'), $back['own']);
+		$this->assertFalse($back['edited']);
+		$this->assertSame('<p>__INBOX_SIGNATURE__</p>', $back['away']['text'], 'the message typed is kept, not the one filled');
+	}
+
+	/**
+	 * Layout and signature delivered for real, the signature changed since, the one of the mailbox and the common one
+	 *
+	 * @return void
+	 */
+	public function testDeliveryHtml()
+	{
+		$a = $this->ready();
+		$this->sieveBox = $a;
+		$tool = dirname(__DIR__, 2).'/dev/dovecot/deliver.sh';
+		if (!is_file($tool) || !@file_get_contents('http://127.0.0.1:18025/api/v1/info')) {
+			$this->markTestSkipped('Mailpit not running (dev/dovecot/run.sh)');
+		}
+		$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_identity WHERE fk_account = ".((int) $a->id));
+		$identity = $this->signed($a, '<b>Signature une</b>');
+		$run = uniqid('zh');
+		$send = function ($who, $subject) use ($tool, $run) {
+			$from = $run.$who.'@example.invalid';
+			$h = popen('sh '.escapeshellarg($tool).' '.escapeshellarg(self::BOX).' '.escapeshellarg($from).' 2>/dev/null', 'w');
+			fwrite($h, "From: ".$from."\r\nTo: ".self::BOX."\r\nSubject: ".$subject."\r\nMessage-ID: <".uniqid('del').self::MARK.">\r\n\r\nBonjour\r\n");
+			$this->assertSame(0, pclose($h), 'delivered');
+			usleep(500000);
+			$found = json_decode((string) file_get_contents('http://127.0.0.1:18025/api/v1/search?query='.urlencode('to:"'.$from.'"')), true);
+			return array_map(function ($m) {
+				return json_decode((string) file_get_contents('http://127.0.0.1:18025/api/v1/message/'.$m['ID']), true);
+			}, (array) $found['messages']);
+		};
+		$c = new InboxCommonAway($this->db);
+		$r = new InboxRules($this->db);
+		$ids = array((int) $a->id);
+		$more = array('html' => 1, 'subject' => '', 'text' => '<p>Nous sommes <b>"fermés"</b> ${env.x}</p><p>__INBOX_SIGNATURE__</p>');
+		$this->assertSame(-1, $c->save($this->admin, 0, self::data('ZzAway', $ids, array('text' => '<p>__USER_LASTNAME__</p>') + $more), true));
+		$this->assertStringContainsString('__USER_LASTNAME__', $c->error);
+		$this->assertSame(-1, $c->save($this->admin, 0, self::data('ZzAway', $ids, array('text' => '<p>__INBOX_SIGNATURE__</p>') + $more), true), 'a signature is not a message');
+		$id = $c->save($this->admin, 0, self::data('ZzAway', $ids, $more), true);
+		$this->assertGreaterThan(0, $id, $c->error);
+		$c->apply($a);
+		$this->assertSame('ok', $this->rowOf($c, $id, $a->id)['state'], $this->rowOf($c, $id, $a->id)['error']);
+		$got = $send('a', 'RE: Devis é');
+		$this->assertCount(1, $got);
+		$this->assertSame('Re: Devis é', $got[0]['Subject']);
+		$this->assertStringContainsString('<b>"fermés"</b> ${env.x}', $got[0]['HTML']);
+		$this->assertStringContainsString('Signature une', $got[0]['HTML']);
+		$this->assertStringContainsString('Nous sommes "fermés" ${env.x}', $got[0]['Text']);
+		$this->assertStringContainsString('Signature une', $got[0]['Text']);
+		$this->assertStringContainsString('Signature une', $c->forAccount($a->id)[0]['full']);
+		$this->assertSame(0, $c->applyAll(microtime(true) + 30), 'nothing more to do');
+
+		// Signature changed: written once more, not sent again to those who had the answer
+		$identity->signature = '<b>Signature deux</b>';
+		$this->assertGreaterThan(0, $identity->update($this->admin));
+		$r->identityChanged($a);
+		$this->assertSame(1, $c->applyAll(microtime(true) + 30));
+		$this->assertSame(0, $c->applyAll(microtime(true) + 30));
+		$this->assertCount(1, $send('a', 'Devis'));
+		$this->assertStringContainsString('Signature deux', $send('b', 'Devis')[0]['HTML']);
+		$this->assertSame(1, $c->turnOff($this->admin, $id));
+		$c->apply($a);
+
+		// The one of the mailbox alone: same thing, without anything common
+		$typed = array('on' => 1, 'from' => InboxCommonAway::today(-1), 'to' => InboxCommonAway::today(1), 'addr' => array(self::BOX)) + $more;
+		$this->assertNull($r->cleanAway($a, array('text' => '<p>__USER_LASTNAME__</p>') + $typed));
+		$this->assertSame('away_vars', $r->errorCode);
+		$own = $r->cleanAway($a, $typed);
+		$this->assertNotNull($r->save($this->admin, $a, array(), $own, false), $r->error);
+		$this->assertStringContainsString('Signature deux', $send('c', 'Devis')[0]['HTML']);
+		$this->assertSame(0, $c->applyAll(microtime(true) + 30));
+		$identity->signature = '<b>Signature trois</b>';
+		$identity->update($this->admin);
+		$r->identityChanged($a);
+		$this->assertSame(1, $c->applyAll(microtime(true) + 30));
+		$this->assertSame(0, $c->applyAll(microtime(true) + 30));
+		$this->assertCount(1, $send('c', 'Devis'));
+		$this->assertStringContainsString('Signature trois', $send('d', 'Devis')[0]['HTML']);
+		$this->assertSame($own, $r->load($a)['away'], 'the message typed is unchanged');
+
+		// Mailboxes to look at before it is turned on
+		$look = $c->preview(0, $more, $ids);
+		$this->assertSame((int) $a->id, $look['account']);
+		$this->assertSame(array(), $look['nosign']);
+		$this->assertStringContainsString('Signature trois', $look['html']);
+		$this->assertContains('INBOX_SIGNATURE', $look['keys']);
+		$this->assertNotContains('USER_LASTNAME', $look['keys']);
+		$identity->signature = '__USER_LASTNAME__';
+		$identity->update($this->admin);
+		$this->assertSame($ids, $c->preview(0, $more, $ids)['lostsign']);
+		$this->assertNull($c->preview(999999999, $more, array()));
+	}
 }

@@ -24,6 +24,25 @@ Nothing is saved nor turned on before the new dates are given and checked.
 the other, each under its own name (Français, English...). A mail server cannot tell the language of a sender, so none is
 chosen for them. The subject is the same for all: write it short, or in two languages.
 
+## Message, variables and signature
+
+Since 1.190.0 the message has a layout, here and in the out of office of a mailbox. It is sent as HTML and as text.
+
+- « Signature of the mailbox » puts `__INBOX_SIGNATURE__`: each mailbox sends the signature of its default identity. In
+  several languages, it is put once, at the end. A mailbox without signature sends the message without it.
+- Variables of the identity, of the company and of the other modules can be used. Those of a user, of a customer, and the
+  date of the day are refused: the mail server answers alone, with a text prepared beforehand.
+- In a signature, the variables of a user are left empty. The check before turning on names these mailboxes.
+- A signature changed is written again by the scheduled job « Synchronisation ». Those who already had the answer do not
+  get it twice.
+- Subject left empty: « Re: » and the subject of the mail received. Filled in: the subject received is added after it.
+- The message made for a mailbox is limited to 500 KB, its pictures and those of the signature included.
+
+The check shows the message as each mailbox picked sends it, its signature included, even for a mailbox the user cannot
+read: anyone it writes to sees this signature.
+
+A message written before 1.190.0 is sent as a plain text until it is saved again.
+
 ## How it answers
 
 The answer is written in the Sieve script of each mailbox, after its own out of office:

@@ -130,13 +130,28 @@ switch ($action) {
 		$accounts = inboxAjaxParam('accounts', 'none');
 		$accounts = is_array($accounts) ? $accounts : json_decode((string) $accounts, true);
 		$result = $common->save($user, $id, array('label' => inboxAjaxParam('label'), 'from' => inboxAjaxParam('from'), 'to' => inboxAjaxParam('to'), 'days' => (int) inboxAjaxParam('days', 'int'),
-			// As typed: plain text of a mail, never shown as HTML
+			// As typed: a plain text, or the HTML of the editor cleaned by the class (allow list)
 			'subject' => (string) inboxAjaxParam('subject', 'none'), 'text' => (string) inboxAjaxParam('text', 'none'), 'lang' => (string) inboxAjaxParam('lang', 'aZ09'),
-			'texts' => is_array($texts) ? $texts : array(), 'accounts' => is_array($accounts) ? $accounts : array()), $action === 'turnon');
+			'html' => (int) inboxAjaxParam('html', 'int'), 'texts' => is_array($texts) ? $texts : array(), 'accounts' => is_array($accounts) ? $accounts : array()), $action === 'turnon');
 		if ($result < 0) {
 			inboxCommonAwayFail($common, $result);
 		}
 		inboxAjaxReply(inboxCommonAwayFull($common, $result));
+		// no break
+
+	case 'preview':
+		// Nothing saved. The signature of a mailbox the user does not read is shown (decided 2026-12-23): anyone it writes
+		// to has it
+		$texts = inboxAjaxParam('texts', 'none');
+		$texts = is_array($texts) ? $texts : json_decode((string) $texts, true);
+		$accounts = inboxAjaxParam('accounts', 'none');
+		$accounts = is_array($accounts) ? $accounts : json_decode((string) $accounts, true);
+		$result = $common->preview((int) inboxAjaxParam('account', 'int'), array('text' => (string) inboxAjaxParam('text', 'none'), 'lang' => (string) inboxAjaxParam('lang', 'aZ09'),
+			'texts' => is_array($texts) ? $texts : array()), array_map('intval', is_array($accounts) ? $accounts : array()));
+		if ($result === null) {
+			inboxAjaxNotFound();
+		}
+		inboxAjaxReply($result);
 		// no break
 
 	case 'turnoff':

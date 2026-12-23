@@ -146,20 +146,24 @@
 	}
 
 	/** A language of the message; the list of languages only from two of them */
-	function textBlock(r, lang, text, extra) {
+	function textBlock(r, lang, extra) {
 		const id = extra ? 'caText' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : 'caText';
 		return html`<div class="ibx-calang ibx-js-calang"><div class="ibx-calang__head">
 			<select class="ibx-field ibx-field--medium" data-combo name="textlang" aria-label="${t('InboxCommonAwayTextLang')}">${Object.keys(r.languages).map(k => html`<option value="${k}"${attr(k === lang, 'selected')}>${r.languages[k]}</option>`)}</select>
 			${extra && html`<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-calangdel">${icon('delete')} ${t('InboxCommonAwayTextDel')}</button>`}</div>
-			<textarea class="ibx-field" id="${id}" name="${extra ? 'textmore' : 'text'}" rows="7" maxlength="5000" aria-label="${t('InboxAwayText')}">${text}</textarea></div>`;
+			${raw(I.settingsUi.awayFieldHtml(id))}</div>`;
 	}
-	/** The answer as the sender gets it (InboxCommonAway::fullText) */
+	/** The subject as the sender gets it: « Re: » and the one of the mail when none is typed */
+	const sampleSubject = v => (v.subject ? v.subject + ' : ' : 'Re: ') + t('InboxCommonAwaySampleSubject');
+	/** The answer as the sender gets it, a plain text (InboxCommonAway::fullText) */
 	function fullText(r, v) {
 		const list = [{ lang: v.lang, text: v.text }].concat(v.texts).filter(y => y.text.trim());
 		return list.length < 2 ? v.text : list.map(y => r.languages[y.lang] + '\n\n' + y.text.trim()).join(TEXT_SEPARATOR);
 	}
 
 	function paint(main, r) {
+		(main._awayFields || []).forEach(f => f.destroy());
+		main._awayFields = [];
 		const x = r.away || r.copy || { id: 0, label: '', from: '', to: '', subject: t('InboxAwaySubjectDefault'), text: '', lang: r.lang, texts: [], days: 1, status: 0, phase: 'draft' };
 		const on = x.status === 1 && x.phase !== 'over';
 		const groups = [['shared', 'InboxCommonAwayShared'], ['personal', 'InboxCommonAwayPersonal']].map(([type, key]) => [type, key, r.accounts.filter(a => a.type === type)]).filter(g => g[2].length);
@@ -176,9 +180,9 @@
 				<div class="ibx-formrow"><span class="ibx-formrow__label">${t('InboxAwayPeriod')}</span><div><div class="ibx-dates"><label>${t('InboxAwayFrom')} <input class="ibx-field" style="width:auto" type="date" name="from" value="${x.from}"></label>
 					<label>${t('InboxAwayTo')} <input class="ibx-field" style="width:auto" type="date" name="to" min="${r.today}" value="${x.to}"></label></div>
 					<div class="ibx-formrow__help">${t('InboxCommonAwayPeriodHelp')}</div></div></div>
-				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caSubject">${t('InboxAwaySubject')}</label><div><input class="ibx-field" id="caSubject" name="subject" maxlength="200" autocomplete="off" value="${x.subject}">
+				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caSubject">${t('InboxAwaySubject')}</label><div><input class="ibx-field" id="caSubject" name="subject" maxlength="200" autocomplete="off" placeholder="${t('InboxAwaySubjectRe')}" value="${x.subject}">
 					<div class="ibx-formrow__help">${t('InboxAwaySubjectHelp')}</div></div></div>
-				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caText">${t('InboxAwayText')}</label><div><div class="ibx-js-calangs">${textBlock(r, x.lang || r.lang, x.text, false)}${x.texts.map(y => textBlock(r, y.lang, y.text, true))}</div>
+				<div class="ibx-formrow"><span class="ibx-formrow__label">${t('InboxAwayText')}</span><div><div class="ibx-js-calangs">${textBlock(r, x.lang || r.lang, false)}${x.texts.map(y => textBlock(r, y.lang, true))}</div>
 					<button type="button" class="ibx-btn ibx-btn--sm ibx-js-calangadd">${icon('plus')} ${t('InboxCommonAwayTextAdd')}</button>
 					<div class="ibx-formrow__help">${t('InboxCommonAwayTextHelp')}</div></div></div>
 				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caDays">${t('InboxAwayDays')}</label><div><div class="ibx-inline">${t('InboxAwayDaysBefore')} <input class="ibx-field ibx-field--narrow" type="number" min="1" max="30" inputmode="numeric" id="caDays" name="days" value="${x.days}" style="width:4rem;margin:0 .375rem"> ${t('InboxAwayDaysAfter')}</div>
@@ -233,6 +237,13 @@
 		// Languages of the message
 		const blocks = () => $$('.ibx-js-calang', form);
 		const add = $('.ibx-js-calangadd', form);
+		// Seen as the first mailbox picked sends it
+		const sample = () => +(boxes().find(b => b.checked) || boxes()[0] || { value: 0 }).value;
+		const live = (block, text, isHtml) => {
+			block._field = I.settingsUi.awayField($('.ibx-js-awayfield', block), text, isHtml, y => post('commonaway', 'preview', { account: sample(), text: y }));
+			main._awayFields.push(block._field);
+		};
+		blocks().forEach((b, i) => live(b, i ? x.texts[i - 1].text : x.text, !!x.html));
 		const langs = () => {
 			const n = blocks().length;
 			$('.ibx-js-calangs', form).classList.toggle('is-several', n > 1);
@@ -243,14 +254,17 @@
 			const used = blocks().map(b => $('[name="textlang"]', b).value);
 			// The most useful first: English, else the first one not used yet
 			const next = used.includes('en') ? Object.keys(r.languages).find(k => !used.includes(k)) : 'en';
-			$('.ibx-js-calangs', form).insertAdjacentHTML('beforeend', textBlock(r, next, '', true).toString());
+			$('.ibx-js-calangs', form).insertAdjacentHTML('beforeend', textBlock(r, next, true).toString());
 			langs();
-			$('textarea', blocks().pop()).focus();
+			live(blocks().pop(), '', true);
+			$('[name="textlang"]', blocks().pop()).focus();
 		});
 		form.addEventListener('click', e => {
 			const del = e.target.closest('.ibx-js-calangdel');
 			if (del) {
-				del.closest('.ibx-js-calang').remove();
+				const block = del.closest('.ibx-js-calang');
+				block._field.destroy();
+				block.remove();
 				langs();
 				add.focus();
 			}
@@ -279,8 +293,10 @@
 		}
 		const read = () => {
 			const f = form.elements;
-			const list = blocks().map(b => ({ lang: $('[name="textlang"]', b).value, text: $('textarea', b).value }));
-			return { id: x.id, lang: list[0].lang, texts: list.slice(1), label: f.label.value.trim(), from: f.from.value, to: f.to.value, subject: f.subject.value.trim(), text: list[0].text,
+			// HTML as soon as one editor started; plain texts when none did
+			const isHtml = blocks().some(b => b._field.isHtml());
+			const list = blocks().map(b => ({ lang: $('[name="textlang"]', b).value, text: isHtml ? b._field.html() : b._field.value() }));
+			return { id: x.id, html: isHtml ? 1 : 0, lang: list[0].lang, texts: list.slice(1), label: f.label.value.trim(), from: f.from.value, to: f.to.value, subject: f.subject.value.trim(), text: list[0].text,
 				days: Math.max(1, Math.min(30, +f.days.value || 1)), accounts: boxes().filter(b => b.checked).map(b => +b.value) };
 		};
 		const refuse = (key, name) => {
@@ -294,12 +310,12 @@
 			const all = [v.lang].concat(v.texts.map(y => y.lang));
 			let i = all.findIndex((k, n) => all.indexOf(k) !== n);
 			const twice = i >= 0;
-			i = twice || !on ? i : all.findIndex((k, n) => n > 0 && !v.texts[n - 1].text.trim());
+			i = twice || !on ? i : all.findIndex((k, n) => n > 0 && blocks()[n]._field.isEmpty());
 			if (i < 0) {
 				return false;
 			}
 			toast(t(twice ? 'InboxCommonAwaySameLang' : 'InboxCommonAwayNoTextLang', r.languages[all[i]]), { error: true });
-			$('textarea', blocks()[i]).focus();
+			blocks()[i]._field.focus();
 			return true;
 		};
 		const send = async (action, v) => {
@@ -339,8 +355,9 @@
 				refuse('InboxAwayBadDates', 'from');
 			} else if (v.to < r.today) {
 				refuse('InboxCommonAwayPast', 'to');
-			} else if (!v.text.trim()) {
-				refuse('InboxAwayNoText', 'text');
+			} else if (blocks()[0]._field.isEmpty()) {
+				refuse('InboxAwayNoText');
+				blocks()[0]._field.focus();
 			} else if (langKo(v, true)) {
 				// told
 			} else if (!v.accounts.length) {
@@ -349,15 +366,33 @@
 				check(v);
 			}
 		});
+		const names = ids => r.accounts.filter(a => ids.includes(a.id)).map(boxName).join(', ');
 		/** Nothing is written on a server before this dialog is accepted */
-		const check = v => {
+		const check = async v => {
+			const look = account => post('commonaway', 'preview', { account, text: v.text, lang: v.lang, texts: JSON.stringify(v.texts), accounts: v.accounts });
+			let p = null;
+			if (v.html) {
+				try {
+					p = await look(0);
+				} catch (err) {
+					toast(err.message, { error: true });
+					return;
+				}
+				if (p.unknown.length || p.big.length) {
+					toast(p.unknown.length ? t('InboxAwayBadVars', p.unknown.map(k => '__' + k + '__').join(', ')) : t('InboxAwayTooBig') + ' (' + names(p.big) + ')', { error: true });
+					return;
+				}
+			}
 			const apart = r.accounts.filter(a => !v.accounts.includes(a.id));
 			const n = v.accounts.length;
 			dialog({
 				title: t('InboxCommonAwayCheckTitle', v.label),
 				body: html`<p><b>${t('InboxCommonAwayCheckDates', day(v.from, true), day(v.to, true))}</b></p>
 					<p>${t(n > 1 ? 'InboxCommonAwayCheckBoxes' : 'InboxCommonAwayCheckBox', n)}</p>
-					<div class="ibx-camail"><div><span class="ibx-muted">${t('InboxAwaySubject')}</span> ${v.subject || t('InboxAwaySubjectDefault')} : ${t('InboxCommonAwaySampleSubject')}</div><div class="ibx-camail__text">${fullText(r, v)}</div></div>
+					${p && p.nosign.length > 0 && html`<div class="ibx-notice ibx-notice--warning">${icon('warning')}<div class="ibx-notice__text">${t('InboxAwayNoSign', names(p.nosign))}</div></div>`}
+					${p && p.lostsign.length > 0 && html`<div class="ibx-notice ibx-notice--warning">${icon('warning')}<div class="ibx-notice__text">${t('InboxAwayLostSign', names(p.lostsign))}</div></div>`}
+					${p && n > 1 && html`<div class="ibx-formrow"><label class="ibx-formrow__label" for="caSample">${t('InboxAwaySeenFrom')}</label><div><select class="ibx-field ibx-field--medium" data-combo id="caSample">${r.accounts.filter(a => v.accounts.includes(a.id)).map(a => html`<option value="${a.id}"${attr(a.id === p.account, 'selected')}>${boxName(a)}</option>`)}</select></div></div>`}
+					<div class="ibx-camail"><div><span class="ibx-muted">${t('InboxAwaySubject')}</span> ${sampleSubject(v)}</div><div class="ibx-camail__text${p && ' is-html'}">${p ? raw(I.safeHtml(p.html)) : fullText(r, v)}</div></div>
 					${apart.length > 0 && html`<details><summary>${t('InboxCommonAwayApart', apart.length)}</summary><p class="ibx-muted">${apart.map(boxName).join(', ')}</p></details>`}`.toString(),
 				actions: [{ label: t(x.status === 1 && x.phase !== 'over' ? 'InboxSave' : 'InboxCommonAwayTurnOn'), primary: true, run: async () => {
 					try {
@@ -369,6 +404,22 @@
 						return false;
 					}
 				} }],
+				onOpen: d => {
+					const pick = $('#caSample', d);
+					if (pick) {
+						pick.addEventListener('change', async () => {
+							const id = +pick.value;
+							try {
+								const seen = await look(id);
+								if (+pick.value === id) {
+									$('.ibx-camail__text', d).innerHTML = I.safeHtml(seen.html);
+								}
+							} catch (err) {
+								toast(err.message, { error: true });
+							}
+						});
+					}
+				},
 			});
 		};
 		const off = $('.ibx-js-caoff', main);
@@ -459,7 +510,7 @@
 		return list.map(x => html`<div class="ibx-notice ibx-notice--${x.in ? 'info' : 'warning'}">${icon('agenda')}<div class="ibx-notice__text">
 			<b>${x.label}</b> ${t('InboxCommonAwayDates', day(x.from), day(x.to))} ${x.in && !x.still ? stateBadge(x) : ''}
 			${x.still ? html`<div>${t('InboxCommonAwayStillHelp')}</div>` : html`<div class="ibx-muted">${t(x.in ? 'InboxCommonAwayBoxIn' : 'InboxCommonAwayBoxOut')}</div>`}
-			<details><summary>${t('InboxAwayText')}</summary><div class="ibx-camail__text">${x.full}</div></details>
+			<details><summary>${t('InboxAwayText')}</summary><div class="ibx-camail__text${x.html ? ' is-html' : ''}">${x.html ? raw(I.safeHtml(x.full)) : x.full}</div></details>
 			${x.status === 1 && html`<button type="button" class="ibx-btn ibx-btn--sm" data-common="${x.id}" data-do="${x.in ? 'leave' : 'back'}">${t(x.in ? 'InboxCommonAwayLeave' : 'InboxCommonAwayBack')}</button>`}</div></div>`).join('');
 	}
 	function bindBoxPart(box, account, again) {

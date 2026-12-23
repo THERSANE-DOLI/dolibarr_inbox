@@ -26,6 +26,7 @@ require_once __DIR__.'/inboxaccess.class.php';
 require_once __DIR__.'/inboxactionlog.class.php';
 require_once __DIR__.'/inboxblockedsender.class.php';
 require_once __DIR__.'/inboxcommonaway.class.php';
+require_once __DIR__.'/inboxawaymessage.class.php';
 require_once __DIR__.'/connector/inboxconnectorfactory.class.php';
 
 /**
@@ -72,7 +73,7 @@ class InboxRules
 	/** @var string */
 	public $error = '';
 
-	/** @var string Code: not_found, no_manage, sieve_*, edited, invalid, server_refused, no_previous */
+	/** @var string Code: not_found, no_manage, sieve_*, edited, invalid, away_vars, away_big, server_refused, no_previous */
 	public $errorCode = '';
 
 	/** @var array<int,array<int,array<string,string>>> Folders read on the server, per mailbox protected with its content */
@@ -198,7 +199,7 @@ class InboxRules
 	 * @param string                         $trash      Path of the trash
 	 * @param string[]                       $extensions Extensions of the server
 	 * @param string                         $include    Script kept from before inbox, run after the rules ('' = none)
-	 * @param array<string,mixed>            $meta       saved (timestamp), by (name)
+	 * @param array<string,mixed>            $meta       saved (timestamp), by (name), own (ownFor)
 	 * @param array<string,mixed>|null       $blocked    Blocked senders (1.85.0): addresses, domains, hash, junk (path of the junk)
 	 * @param array<string,mixed>|null       $common     Common out of office (1.187.0): items, hash, addresses (InboxCommonAway::forScript)
 	 * @return string
@@ -238,7 +239,10 @@ class InboxRules
 		$dated = $has('date') && $has('relational');
 		$answers = array();
 		if (!empty($away['on']) && $has('vacation')) {
-			$answers[] = array('mark' => '# Out of office', 'handle' => '', 'dated' => $dated) + $away;
+			$answers[] = empty($away['html']) ? array('mark' => '# Out of office', 'handle' => '', 'dated' => $dated) + $away
+				// With its layout (1.190.0). A handle: a signature changed is not a new answer for those who had it
+				: array('mark' => rtrim('# Out of office '.preg_replace('/[^0-9a-f]/', '', (string) ($meta['own']['hash'] ?? ''))), 'handle' => 'inbox-away-'.$away['from'], 'dated' => $dated,
+					'mime' => (string) ($meta['own']['mime'] ?? '')) + $away;
 		}
 		// Never without the dates: it would answer at once
 		if ($common && !empty($common['items']) && $has('vacation') && $dated) {
@@ -247,6 +251,14 @@ class InboxRules
 					// Fixed: a text corrected is not sent again to those who already had the answer
 					'handle' => 'inbox-common-'.((int) $item['id']), 'dated' => true, 'addr' => (array) $common['addresses']) + $item;
 			}
+		}
+		$isReply = function ($one) {
+			return trim((string) $one['subject']) === '';
+		};
+		if ($has('variables') && array_filter($answers, $isReply)) {
+			// No subject typed (1.190.0): « Re: » and the one of the mail, never « Re: Re: »
+			$body .= "if header :matches \"subject\" [\"re: *\", \"re : *\", \"re:*\"] { set \"resubject\" \"\${1}\"; }\r\n"
+				."elsif header :matches \"subject\" \"*\" { set \"resubject\" \"\${1}\"; }\r\n";
 		}
 		foreach ($answers as $i => $one) {
 			$req['vacation'] = 1;
@@ -265,11 +277,13 @@ class InboxRules
 				if (!$i) {
 					$body .= "if header :matches \"subject\" \"*\" { set \"insubject\" \"\${1}\"; }\r\n";
 				}
-				$subject .= ' : ${insubject}';
+				$subject = $isReply($one) ? 'Re: ${resubject}' : $subject.' : ${insubject}';
 			}
 			$body .= ($i ? 'elsif' : 'if').' allof('.implode(', ', $cond).") {\r\n\tvacation :days ".max(1, min(30, (int) $one['days']))
 				.($one['handle'] !== '' ? ' :handle '.self::q($one['handle']) : '')
-				.($one['addr'] ? ' :addresses '.self::ql(array_values($one['addr'])) : '').' :subject '.self::q($subject, true).' '.self::q($text).";\r\n}\r\n";
+				.($one['addr'] ? ' :addresses '.self::ql(array_values($one['addr'])) : '')
+				// Without subject the server writes « Auto: » and the one of the mail
+				.(trim($subject) !== '' ? ' :subject '.self::q($subject, true) : '').(!empty($one['mime']) ? ' :mime '.self::q($one['mime']) : ' '.self::q($text)).";\r\n}\r\n";
 		}
 		foreach ($rules as $r) {
 			$body .= '# rule: '.str_replace(array("\r", "\n"), ' ', (string) $r['name']).(empty($r['on']) ? ' (off)' : '')."\r\n";
@@ -348,7 +362,7 @@ class InboxRules
 	 * What inbox wrote in a script
 	 *
 	 * @param string|null $script Content
-	 * @return array{rules:array<int,array<string,mixed>>,away:array<string,mixed>,include:string,saved:int,by:string,generator:int,blocked:string,common:string,edited:bool}|null null when it is not a script of inbox
+	 * @return array{rules:array<int,array<string,mixed>>,away:array<string,mixed>,include:string,saved:int,by:string,generator:int,blocked:string,common:string,own:string,edited:bool}|null null when it is not a script of inbox
 	 */
 	public static function read($script)
 	{
@@ -370,6 +384,8 @@ class InboxRules
 			'blocked' => preg_match('/^'.preg_quote(self::BLOCKED_MARK, '/').' ([0-9a-f]*)\r?$/m', $sieve, $bm) ? $bm[1] : '',
 			// Fingerprint of the common out of office written (1.187.0), '' when none
 			'common' => preg_match('/^'.preg_quote(self::COMMON_MARK, '/').' ([0-9a-f]*)\r?$/m', $sieve, $cm) ? $cm[1] : '',
+			// Fingerprint of the out of office of the mailbox with its layout (1.190.0), '' for a plain text
+			'own' => preg_match('/^# Out of office ([0-9a-f]+)\r?$/m', $sieve, $om) ? $om[1] : '',
 			// A change made outside inbox (another tool, by hand)
 			'edited' => sha1($sieve) !== $m[5]);
 	}
@@ -459,17 +475,64 @@ class InboxRules
 			'subject' => mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]/', ' ', (string) ($away['subject'] ?? ''))), 0, 200, 'UTF-8'),
 			'text' => mb_substr(str_replace("\r\n", "\n", (string) ($away['text'] ?? '')), 0, 5000, 'UTF-8'),
 			'days' => max(1, min(30, (int) ($away['days'] ?? 1))), 'addr' => array());
+		if (!empty($away['html'])) {
+			$out['html'] = 1;
+			$out['text'] = InboxAwayMessage::clean($away['text'] ?? '');
+			if ($out['text'] === '' && trim((string) ($away['text'] ?? '')) !== '') {
+				return $this->fail('away_big');
+			}
+			$refused = $out['on'] ? InboxAwayMessage::refused($out['text']) : array();
+			if ($refused) {
+				return $this->fail('away_vars', '__'.implode('__, __', $refused).'__');
+			}
+			if ($out['on'] && strlen($this->ownFor($account, $out)['mime']) > InboxAwayMessage::MAX_MIME) {
+				return $this->fail('away_big');
+			}
+		}
 		$mine = $this->addressesOf($account);
 		foreach ((array) ($away['addr'] ?? array()) as $a) {
 			if (in_array(strtolower((string) $a), $mine, true)) {
 				$out['addr'][] = strtolower((string) $a);
 			}
 		}
-		if ($out['on'] && ($out['from'] === '' || $out['to'] === '' || $out['to'] < $out['from'] || trim($out['text']) === '')) {
+		if ($out['on'] && ($out['from'] === '' || $out['to'] === '' || $out['to'] < $out['from'] || (empty($out['html']) ? trim($out['text']) === '' : InboxAwayMessage::isEmpty($out['text'])))) {
 			return $this->fail('invalid', 'away');
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Mail of the out of office of a mailbox with its layout: its variables and its signature replaced now
+	 *
+	 * @param InboxAccount        $account Mailbox
+	 * @param array<string,mixed> $away    Out of office
+	 * @return array{mime:string,hash:string} Empty when it is off, or a plain text
+	 */
+	protected function ownFor(InboxAccount $account, array $away)
+	{
+		if (empty($away['on']) || empty($away['html'])) {
+			return array('mime' => '', 'hash' => '');
+		}
+		$mime = InboxAwayMessage::mime((new InboxAwayMessage($this->db))->render($account, (string) $away['text'])['html']);
+
+		return array('mime' => $mime, 'hash' => sha1($mime));
+	}
+
+	/**
+	 * The identities of a mailbox changed: its signature or its addresses in the automatic answers are written again by
+	 * the next pass of the scheduled job (a protected mailbox: in the session of its manager)
+	 *
+	 * @param InboxAccount $account Mailbox
+	 * @return void
+	 */
+	public function identityChanged(InboxAccount $account)
+	{
+		$row = $this->db->getRow("SELECT away_to FROM ".$this->db->prefix()."inbox_account WHERE rowid = ".((int) $account->id));
+		$common = new InboxCommonAway($this->db);
+		if ((is_object($row) && (string) $row->away_to !== '' && substr((string) $row->away_to, 0, 10) >= InboxCommonAway::today(-1)) || $common->isTracked((int) $account->id)) {
+			$common->setPending(array((int) $account->id));
+		}
 	}
 
 	/**
@@ -645,6 +708,12 @@ class InboxRules
 			// It may answer too: two answers on the same mail stop the whole script
 			$c['state'] = InboxCommonAway::STATE_FOREIGN;
 			$c['error'] = 'vacation in the script '.$include;
+		}
+		foreach ($c['items'] as $item) {
+			if (isset($item['mime']) && strlen($item['mime']) > InboxAwayMessage::MAX_MIME) {
+				$c['state'] = InboxCommonAway::STATE_ERROR;
+				$c['error'] = $GLOBALS['langs']->transnoentities('InboxAwayTooBig');
+			}
 		}
 		if ($c['state'] !== InboxCommonAway::STATE_OK) {
 			$c['items'] = array();
@@ -832,7 +901,7 @@ class InboxRules
 			$name = trim($user->firstname.' '.$user->lastname);
 			$blocked = $this->blockedFor($account);
 			$common = $this->commonFor($account, $s, $include);
-			$script = self::script($rules, $away, $folders, $trash, $s->extensions, $include, array('saved' => dol_now(), 'by' => $name !== '' ? $name : $user->login), $blocked, $common);
+			$script = self::script($rules, $away, $folders, $trash, $s->extensions, $include, array('saved' => dol_now(), 'by' => $name !== '' ? $name : $user->login, 'own' => $this->ownFor($account, $away)), $blocked, $common);
 			if (!$s->checkScript($script)) {
 				return $this->fail('server_refused', $s->error);
 			}
@@ -963,7 +1032,9 @@ class InboxRules
 			$sameBlocked = $noJunk || ($model && $model['blocked'] === $blocked['hash']) || ($none && (!$model || $model['blocked'] === ''));
 			$written = false;
 			$sameCommon = ($model ? $model['common'] : '') === $write['hash'];
-			if (!$sameBlocked || !$sameCommon || ($model && $model['generator'] < self::GENERATOR)) {
+			$own = $this->ownFor($account, $model ? $model['away'] : self::defaultAway());
+			$sameOwn = ($model ? $model['own'] : '') === $own['hash'];
+			if (!$sameBlocked || !$sameCommon || !$sameOwn || ($model && $model['generator'] < self::GENERATOR)) {
 				$folders = array();
 				$trash = '';
 				foreach ($this->foldersOf($account) as $f) {
@@ -973,7 +1044,7 @@ class InboxRules
 					}
 				}
 				$script = self::script($model ? $model['rules'] : array(), $model ? $model['away'] : self::defaultAway(), $folders, $trash !== '' ? $trash : 'Trash', $s->extensions,
-					$model ? (string) $model['include'] : '', array('saved' => $model ? $model['saved'] : 0, 'by' => $model ? $model['by'] : ''), $blocked, $write);
+					$model ? (string) $model['include'] : '', array('saved' => $model ? $model['saved'] : 0, 'by' => $model ? $model['by'] : '', 'own' => $own), $blocked, $write);
 				if (!$s->checkScript($script) || !$s->putScript(self::SCRIPT, $script)) {
 					$this->error = $s->error;
 					return InboxBlockedSender::STATE_ERROR;
@@ -1035,7 +1106,9 @@ class InboxRules
 		(new InboxBlockedSender($this->db))->saveState((int) $account->id, '', InboxBlockedSender::STATE_PENDING, '');
 		// The common out of office at once: the one of that time may be turned off since, or miss (1.187.0)
 		$commonAway = new InboxCommonAway($this->db);
-		if (($model ? $model['common'] : '') !== $commonAway->forScript((int) $account->id, $this->addressesOf($account))['hash']) {
+		if (($model ? $model['common'] : '') !== $commonAway->forScript((int) $account->id, $this->addressesOf($account))['hash']
+			// Its own one, with a signature changed since
+			|| ($model && $model['own'] !== $this->ownFor($account, $model['away'])['hash'])) {
 			$commonAway->setPending(array((int) $account->id));
 			$this->applyBlocked($account);
 		}
