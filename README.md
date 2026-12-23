@@ -29,7 +29,8 @@ Website, screenshots and services: [inbox.techsane.fr](https://inbox.techsane.fr
 
 **Sorting and search**
 
-- Rules on the mail server (Sieve): sorting applies on arrival, even with Dolibarr closed, out of office reply included.
+- Rules on the mail server (Sieve): sorting applies on arrival, even with Dolibarr closed, out of office reply included, for one mailbox or
+  several at once.
 - Filters by tag, attachment, period, search in the text of the emails, optional fast search engine.
 - Notifications in the bell: an email assigned, a sending that fails, a mailbox in error.
 

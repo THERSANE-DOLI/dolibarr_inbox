@@ -90,6 +90,12 @@ abstract class InboxTestCase extends TestCase
 	{
 		$p = $db->prefix();
 		$rows = $db->getRows("SELECT rowid FROM ".$p."inbox_account WHERE email LIKE '%@inbox-test.invalid' LIMIT 10000");
+		// Common out of office (1.187.0) of the tests, and of the test mailboxes
+		if ($db->DDLDescTable($p.'inbox_common_away_account')) {
+			$db->query("DELETE FROM ".$p."inbox_common_away_account WHERE fk_common_away IN (SELECT rowid FROM ".$p."inbox_common_away WHERE label LIKE 'ZzAway%')"
+				." OR fk_account IN (SELECT rowid FROM ".$p."inbox_account WHERE email LIKE '%@inbox-test.invalid')");
+			$db->query("DELETE FROM ".$p."inbox_common_away WHERE label LIKE 'ZzAway%'");
+		}
 		// Protected mailboxes (1.89.0): copies of the test mailboxes, devices of the test users and of the tests
 		if ($db->DDLDescTable($p.'inbox_account_key')) {
 			foreach (is_array($rows) ? $rows : array() as $r) {

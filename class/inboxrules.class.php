@@ -25,6 +25,7 @@ require_once __DIR__.'/inboxaccount.class.php';
 require_once __DIR__.'/inboxaccess.class.php';
 require_once __DIR__.'/inboxactionlog.class.php';
 require_once __DIR__.'/inboxblockedsender.class.php';
+require_once __DIR__.'/inboxcommonaway.class.php';
 require_once __DIR__.'/connector/inboxconnectorfactory.class.php';
 
 /**
@@ -49,6 +50,12 @@ class InboxRules
 
 	/** First line of the block of the blocked senders (1.85.0), followed by the fingerprint of the list */
 	const BLOCKED_MARK = '# Blocked senders of inbox (generated, never a rule):';
+
+	/** First line of the common out of office (1.187.0), followed by its fingerprint */
+	const COMMON_MARK = '# Common out of office of inbox (generated, never the one of the mailbox):';
+
+	/** One writer of the script of a mailbox at a time: a lock older than this (s) is of a request that died */
+	const LOCK_SECONDS = 120;
 
 	/** Bounds of a set of rules */
 	const MAX_RULES = 100;
@@ -190,9 +197,10 @@ class InboxRules
 	 * @param string                         $include    Script kept from before inbox, run after the rules ('' = none)
 	 * @param array<string,mixed>            $meta       saved (timestamp), by (name)
 	 * @param array<string,mixed>|null       $blocked    Blocked senders (1.85.0): addresses, domains, hash, junk (path of the junk)
+	 * @param array<string,mixed>|null       $common     Common out of office (1.187.0): items, hash, addresses (InboxCommonAway::forScript)
 	 * @return string
 	 */
-	public static function script(array $rules, array $away, array $folders, $trash, array $extensions, $include, array $meta, $blocked = null)
+	public static function script(array $rules, array $away, array $folders, $trash, array $extensions, $include, array $meta, $blocked = null, $common = null)
 	{
 		$has = function ($e) use ($extensions) {
 			return in_array($e, $extensions, true);
@@ -222,27 +230,43 @@ class InboxRules
 			$body .= self::BLOCKED_MARK.' '.preg_replace('/[^0-9a-f]/', '', (string) ($blocked['hash'] ?? ''))."\r\n"
 				.'if '.(count($tests) === 1 ? $tests[0] : 'anyof('.implode(', ', $tests).')')." {\r\n\t".$into.' '.self::qFolder((string) $blocked['junk']).";\r\n\tstop;\r\n}\r\n";
 		}
-		// Out of office first: it answers even to the mails the rules put away
+		// Out of office first: it answers even to the mails the rules put away. The one of the mailbox, else the common one
+		// (1.187.0): « elsif », Sieve fails when two vacation actions run on the same mail (RFC 5230 4.7)
+		$dated = $has('date') && $has('relational');
+		$answers = array();
 		if (!empty($away['on']) && $has('vacation')) {
+			$answers[] = array('mark' => '# Out of office', 'handle' => '', 'dated' => $dated) + $away;
+		}
+		// Never without the dates: it would answer at once
+		if ($common && !empty($common['items']) && $has('vacation') && $dated) {
+			foreach (array_values($common['items']) as $i => $item) {
+				$answers[] = array('mark' => $i ? '' : self::COMMON_MARK.' '.preg_replace('/[^0-9a-f]/', '', (string) $common['hash']),
+					// Fixed: a text corrected is not sent again to those who already had the answer
+					'handle' => 'inbox-common-'.((int) $item['id']), 'dated' => true, 'addr' => (array) $common['addresses']) + $item;
+			}
+		}
+		foreach ($answers as $i => $one) {
 			$req['vacation'] = 1;
 			$cond = array('not exists "list-id"', 'not header :contains "precedence" ["bulk", "list", "junk"]', 'not header :contains "auto-submitted" "auto-"',
 				'not address :matches "from" ["*noreply*", "*no-reply*", "mailer-daemon@*"]');
-			$dated = $has('date') && $has('relational');
-			if ($dated) {
+			if ($one['dated']) {
 				$req['date'] = 1;
 				$req['relational'] = 1;
-				array_unshift($cond, 'currentdate :value "ge" "date" '.self::q($away['from']), 'currentdate :value "le" "date" '.self::q($away['to']));
+				array_unshift($cond, 'currentdate :value "ge" "date" '.self::q($one['from']), 'currentdate :value "le" "date" '.self::q($one['to']));
 			}
-			$subject = str_replace('${', '$ {', (string) $away['subject']);
-			$text = str_replace('${', '$ {', (string) $away['text']);
-			$body .= "# Out of office\r\n";
+			$subject = str_replace('${', '$ {', (string) $one['subject']);
+			$text = str_replace('${', '$ {', (string) $one['text']);
+			$body .= $one['mark'] !== '' ? $one['mark']."\r\n" : '';
 			if ($has('variables')) {
 				$req['variables'] = 1;
-				$body .= "if header :matches \"subject\" \"*\" { set \"insubject\" \"\${1}\"; }\r\n";
+				if (!$i) {
+					$body .= "if header :matches \"subject\" \"*\" { set \"insubject\" \"\${1}\"; }\r\n";
+				}
 				$subject .= ' : ${insubject}';
 			}
-			$body .= 'if allof('.implode(', ', $cond).") {\r\n\tvacation :days ".max(1, min(30, (int) $away['days']))
-				.($away['addr'] ? ' :addresses '.self::ql(array_values($away['addr'])) : '').' :subject '.self::q($subject, true).' '.self::q($text).";\r\n}\r\n";
+			$body .= ($i ? 'elsif' : 'if').' allof('.implode(', ', $cond).") {\r\n\tvacation :days ".max(1, min(30, (int) $one['days']))
+				.($one['handle'] !== '' ? ' :handle '.self::q($one['handle']) : '')
+				.($one['addr'] ? ' :addresses '.self::ql(array_values($one['addr'])) : '').' :subject '.self::q($subject, true).' '.self::q($text).";\r\n}\r\n";
 		}
 		foreach ($rules as $r) {
 			$body .= '# rule: '.str_replace(array("\r", "\n"), ' ', (string) $r['name']).(empty($r['on']) ? ' (off)' : '')."\r\n";
@@ -321,7 +345,7 @@ class InboxRules
 	 * What inbox wrote in a script
 	 *
 	 * @param string|null $script Content
-	 * @return array{rules:array<int,array<string,mixed>>,away:array<string,mixed>,include:string,saved:int,by:string,generator:int,blocked:string,edited:bool}|null null when it is not a script of inbox
+	 * @return array{rules:array<int,array<string,mixed>>,away:array<string,mixed>,include:string,saved:int,by:string,generator:int,blocked:string,common:string,edited:bool}|null null when it is not a script of inbox
 	 */
 	public static function read($script)
 	{
@@ -341,6 +365,8 @@ class InboxRules
 			'generator' => max(1, (int) $m[1]),
 			// Fingerprint of the list of the blocked senders written in the block (1.85.0), '' when none
 			'blocked' => preg_match('/^'.preg_quote(self::BLOCKED_MARK, '/').' ([0-9a-f]*)\r?$/m', $sieve, $bm) ? $bm[1] : '',
+			// Fingerprint of the common out of office written (1.187.0), '' when none
+			'common' => preg_match('/^'.preg_quote(self::COMMON_MARK, '/').' ([0-9a-f]*)\r?$/m', $sieve, $cm) ? $cm[1] : '',
 			// A change made outside inbox (another tool, by hand)
 			'edited' => sha1($sieve) !== $m[5]);
 	}
@@ -533,6 +559,92 @@ class InboxRules
 	}
 
 	/**
+	 * Take the script of a mailbox: the rules saved by a user and the blocks written by the scheduled job read it, change
+	 * it and put it back, one after the other
+	 *
+	 * @param int $accountId Mailbox
+	 * @param int $wait      Seconds to wait for the other one
+	 * @return bool
+	 */
+	protected function lock($accountId, $wait = 10)
+	{
+		$end = microtime(true) + $wait;
+		do {
+			$now = dol_now();
+			if (!$this->db->query("UPDATE ".$this->db->prefix()."inbox_account SET rules_lock = '".$this->db->idate($now)."' WHERE rowid = ".((int) $accountId)
+				." AND (rules_lock IS NULL OR rules_lock < '".$this->db->idate($now - self::LOCK_SECONDS)."')")) {
+				// Column missing (module not activated again yet): as before 1.187.0, without lock
+				return true;
+			}
+			if ((int) $this->db->affected_rows(true) === 1) {
+				return true;
+			}
+			usleep(250000);
+		} while (microtime(true) < $end);
+		$this->fail('busy');
+
+		return false;
+	}
+
+	/**
+	 * @param int $accountId Mailbox
+	 * @return void
+	 */
+	protected function unlock($accountId)
+	{
+		$this->db->query("UPDATE ".$this->db->prefix()."inbox_account SET rules_lock = NULL WHERE rowid = ".((int) $accountId));
+	}
+
+	/**
+	 * Common out of office to write in the script of a mailbox (1.187.0), and why it cannot be
+	 *
+	 * @param InboxAccount     $account Mailbox
+	 * @param InboxManageSieve $s       Session on its server
+	 * @param string           $include Script kept from before inbox, run by the one of inbox
+	 * @return array{items:list<array<string,mixed>>,hash:string,addresses:string[],wanted:string,state:string,error:string}
+	 */
+	protected function commonFor(InboxAccount $account, $s, $include)
+	{
+		$c = (new InboxCommonAway($this->db))->forScript((int) $account->id, $this->addressesOf($account));
+		$c['wanted'] = $c['hash'];
+		$c['state'] = InboxCommonAway::STATE_OK;
+		$c['error'] = '';
+		if (!$c['items']) {
+			return $c;
+		}
+		if (!$s->has('vacation')) {
+			$c['state'] = InboxCommonAway::STATE_NOSIEVE;
+		} elseif (!$s->has('date') || !$s->has('relational')) {
+			$c['state'] = InboxCommonAway::STATE_NODATE;
+		} elseif ($include !== '' && preg_match('/\bvacation\b/i', (string) preg_replace('/#[^\n]*/', '', (string) $s->getScript($include)))) {
+			// It may answer too: two answers on the same mail stop the whole script
+			$c['state'] = InboxCommonAway::STATE_FOREIGN;
+			$c['error'] = 'vacation in the script '.$include;
+		}
+		if ($c['state'] !== InboxCommonAway::STATE_OK) {
+			$c['items'] = array();
+			$c['hash'] = '';
+		}
+
+		return $c;
+	}
+
+	/**
+	 * State of the common out of office once the script is written
+	 *
+	 * @param InboxAccount        $account Mailbox
+	 * @param array<string,mixed> $c       commonFor()
+	 * @return void
+	 */
+	protected function commonWritten(InboxAccount $account, array $c)
+	{
+		$common = new InboxCommonAway($this->db);
+		if ($c['wanted'] !== '' || $common->isTracked((int) $account->id)) {
+			$common->saveState((int) $account->id, $c['wanted'], $c['state'], $c['error'], array_column($c['items'], 'id'));
+		}
+	}
+
+	/**
 	 * Rules and out of office of a mailbox, as the server holds them
 	 *
 	 * @param InboxAccount $account Mailbox
@@ -631,6 +743,31 @@ class InboxRules
 	 */
 	public function save(User $user, InboxAccount $account, array $rules, array $away, $takeOver, $what = 'rules')
 	{
+		if (!$this->lock((int) $account->id)) {
+			return null;
+		}
+		try {
+			$saved = $this->write($user, $account, $rules, $away, $takeOver, $what);
+		} finally {
+			$this->unlock((int) $account->id);
+		}
+
+		return $saved ? $this->load($account) : null;
+	}
+
+	/**
+	 * Body of save(), the script of the mailbox being locked
+	 *
+	 * @param User                           $user     User (manage)
+	 * @param InboxAccount                   $account  Mailbox
+	 * @param array<int,array<string,mixed>> $rules    Rules (cleanRules)
+	 * @param array<string,mixed>            $away     Out of office (cleanAway)
+	 * @param bool                           $takeOver Replace a script changed outside inbox
+	 * @param string                         $what     rules or away (journal)
+	 * @return bool|null null when it failed (fail)
+	 */
+	private function write(User $user, InboxAccount $account, array $rules, array $away, $takeOver, $what)
+	{
 		$s = $this->session($account);
 		if (!$s) {
 			return null;
@@ -669,7 +806,8 @@ class InboxRules
 			}
 			$name = trim($user->firstname.' '.$user->lastname);
 			$blocked = $this->blockedFor($account);
-			$script = self::script($rules, $away, $folders, $trash, $s->extensions, $include, array('saved' => dol_now(), 'by' => $name !== '' ? $name : $user->login), $blocked);
+			$common = $this->commonFor($account, $s, $include);
+			$script = self::script($rules, $away, $folders, $trash, $s->extensions, $include, array('saved' => dol_now(), 'by' => $name !== '' ? $name : $user->login), $blocked, $common);
 			if (!$s->checkScript($script)) {
 				return $this->fail('server_refused', $s->error);
 			}
@@ -686,8 +824,9 @@ class InboxRules
 		// The block of the blocked senders was written with the rules
 		$noJunk = $blocked['junk'] === '' && ($blocked['addresses'] || $blocked['domains']);
 		(new InboxBlockedSender($this->db))->saveState((int) $account->id, (string) $blocked['hash'], $noJunk ? InboxBlockedSender::STATE_ERROR : InboxBlockedSender::STATE_OK, $noJunk ? 'no junk folder' : '');
+		$this->commonWritten($account, $common);
 
-		return $this->load($account);
+		return true;
 	}
 
 	/**
@@ -710,19 +849,54 @@ class InboxRules
 	}
 
 	/**
-	 * Write the block of the blocked senders in the script of a mailbox, its rules and out of office kept as they are
-	 * (scheduled job, 1.85.0); also a script of an older generator (GENERATOR, 1.174.3). Never a script changed by another tool nor a script of another tool still active:
-	 * they are left as they are (the synchronisation puts the mails away instead). No journal line, no previous
-	 * version: the rules of the user did not change.
+	 * Write the blocks of inbox in the script of a mailbox, its rules and out of office kept as they are: the blocked
+	 * senders (scheduled job, 1.85.0) and the common out of office (1.187.0); also a script of an older generator
+	 * (GENERATOR, 1.174.3). Never a script changed by another tool nor a script of another tool still active: they are
+	 * left as they are (the synchronisation puts the mails of the blocked senders away instead). No journal line, no
+	 * previous version: the rules of the user did not change.
 	 *
 	 * @param InboxAccount $account Mailbox
-	 * @return string State: ok, foreign, nosieve, error ($this->error)
+	 * @return string State of the blocked senders: ok, foreign, nosieve, error ($this->error); the one of the common out of office is saved here
 	 */
 	public function applyBlocked(InboxAccount $account)
 	{
 		$this->error = '';
+		if (!$this->lock((int) $account->id)) {
+			return InboxBlockedSender::STATE_ERROR;
+		}
+		try {
+			$commonAway = new InboxCommonAway($this->db);
+			$wanted = $commonAway->forScript((int) $account->id, $this->addressesOf($account))['hash'];
+			$tracked = $wanted !== '' || $commonAway->isTracked((int) $account->id);
+			$common = null;
+			$state = $this->writeBlocks($account, $tracked, $common);
+			if ($common !== null) {
+				$this->commonWritten($account, $common);
+			} elseif ($tracked) {
+				// Not written: what the server holds did not change
+				$map = array(InboxBlockedSender::STATE_FOREIGN => InboxCommonAway::STATE_FOREIGN, InboxBlockedSender::STATE_NOSIEVE => InboxCommonAway::STATE_NOSIEVE);
+				$commonAway->saveState((int) $account->id, $wanted, $map[$state] ?? InboxCommonAway::STATE_ERROR, (string) $this->error);
+			}
+		} finally {
+			$this->unlock((int) $account->id);
+		}
+
+		return $state;
+	}
+
+	/**
+	 * Body of applyBlocked(), the script of the mailbox being locked
+	 *
+	 * @param InboxAccount             $account Mailbox
+	 * @param bool                     $tracked A common out of office is to be written or taken out
+	 * @param array<string,mixed>|null $common  Filled with commonFor() when the script holds what it must
+	 * @return string State of the blocked senders
+	 */
+	private function writeBlocks(InboxAccount $account, $tracked, &$common)
+	{
 		$blocked = $this->blockedFor($account);
-		if ($blocked['junk'] === '' && ($blocked['addresses'] || $blocked['domains'])) {
+		$noJunk = $blocked['junk'] === '' && ($blocked['addresses'] || $blocked['domains']);
+		if ($noJunk && !$tracked) {
 			$this->error = 'no junk folder';
 			return InboxBlockedSender::STATE_ERROR;
 		}
@@ -754,30 +928,41 @@ class InboxRules
 				$this->error = 'another script is active: '.$active;
 				return InboxBlockedSender::STATE_FOREIGN;
 			}
+			$write = $this->commonFor($account, $s, $model ? (string) $model['include'] : '');
 			$none = !$blocked['addresses'] && !$blocked['domains'];
-			// Nothing to write: the block is the one of the list and the script comes from the current generator
-			if ($model && $model['generator'] >= self::GENERATOR && ($model['blocked'] === $blocked['hash'] || ($none && $model['blocked'] === ''))) {
-				return InboxBlockedSender::STATE_OK;
-			}
-			if (!$model && $none) {
-				return InboxBlockedSender::STATE_OK;
-			}
-			$folders = array();
-			$trash = '';
-			foreach ($this->foldersOf($account) as $f) {
-				$folders[$f['path']] = $f['path'];
-				if ($f['role'] === 'trash' && $trash === '') {
-					$trash = $f['path'];
+			// Nothing to write: the blocks are the ones wanted and the script comes from the current generator
+			$sameBlocked = $noJunk || ($model && $model['blocked'] === $blocked['hash']) || ($none && (!$model || $model['blocked'] === ''));
+			$written = false;
+			$sameCommon = ($model ? $model['common'] : '') === $write['hash'];
+			if (!$sameBlocked || !$sameCommon || ($model && $model['generator'] < self::GENERATOR)) {
+				$folders = array();
+				$trash = '';
+				foreach ($this->foldersOf($account) as $f) {
+					$folders[$f['path']] = $f['path'];
+					if ($f['role'] === 'trash' && $trash === '') {
+						$trash = $f['path'];
+					}
 				}
+				$script = self::script($model ? $model['rules'] : array(), $model ? $model['away'] : self::defaultAway(), $folders, $trash !== '' ? $trash : 'Trash', $s->extensions,
+					$model ? (string) $model['include'] : '', array('saved' => $model ? $model['saved'] : 0, 'by' => $model ? $model['by'] : ''), $blocked, $write);
+				if (!$s->checkScript($script) || !$s->putScript(self::SCRIPT, $script)) {
+					$this->error = $s->error;
+					return InboxBlockedSender::STATE_ERROR;
+				}
+				$written = true;
 			}
-			$script = self::script($model ? $model['rules'] : array(), $model ? $model['away'] : self::defaultAway(), $folders, $trash !== '' ? $trash : 'Trash', $s->extensions,
-				$model ? (string) $model['include'] : '', array('saved' => $model ? $model['saved'] : 0, 'by' => $model ? $model['by'] : ''), $blocked);
-			if (!$s->checkScript($script) || !$s->putScript(self::SCRIPT, $script) || ($active !== self::SCRIPT && !$s->setActive(self::SCRIPT))) {
+			// A script that is not active does nothing; one stopped by another tool is started again only when needed
+			if ($active !== self::SCRIPT && ($written || $write['items']) && !$s->setActive(self::SCRIPT)) {
 				$this->error = $s->error;
 				return InboxBlockedSender::STATE_ERROR;
 			}
+			$common = $write;
 		} finally {
 			$s->close();
+		}
+		if ($noJunk) {
+			$this->error = 'no junk folder';
+			return InboxBlockedSender::STATE_ERROR;
 		}
 
 		return InboxBlockedSender::STATE_OK;
@@ -792,11 +977,15 @@ class InboxRules
 	 */
 	public function undo(User $user, InboxAccount $account)
 	{
-		$s = $this->session($account);
-		if (!$s) {
+		if (!$this->lock((int) $account->id)) {
 			return null;
 		}
+		$s = null;
 		try {
+			$s = $this->session($account);
+			if (!$s) {
+				return null;
+			}
 			$prev = $s->getScript(self::PREVIOUS);
 			if ($prev === null) {
 				return $this->fail('no_previous');
@@ -806,12 +995,21 @@ class InboxRules
 				return $this->fail('server_refused', $s->error);
 			}
 		} finally {
-			$s->close();
+			if ($s) {
+				$s->close();
+			}
+			$this->unlock((int) $account->id);
 		}
 		$model = self::read($prev);
 		$this->afterSave($user, $account, $model ? $model['rules'] : array(), $model ? $model['away'] : self::defaultAway(), null, 'rules_undo');
 		// The previous version holds the block of its time: written again by the next pass of the scheduled job
 		(new InboxBlockedSender($this->db))->saveState((int) $account->id, '', InboxBlockedSender::STATE_PENDING, '');
+		// The common out of office at once: the one of that time may be turned off since, or miss (1.187.0)
+		$commonAway = new InboxCommonAway($this->db);
+		if (($model ? $model['common'] : '') !== $commonAway->forScript((int) $account->id, $this->addressesOf($account))['hash']) {
+			$commonAway->setPending(array((int) $account->id));
+			$this->applyBlocked($account);
+		}
 
 		return $this->load($account);
 	}

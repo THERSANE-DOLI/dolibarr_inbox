@@ -51,7 +51,7 @@ class modInbox extends DolibarrModules
 		$this->descriptionlong = "ModuleInboxDescLong";
 		$this->editor_name = 'THERSANE';
 		$this->editor_url = 'https://www.thersane.fr';
-		$this->version = '1.186.1';
+		$this->version = '1.187.0';
 		// Last version published (Setup > Modules > Check the last version): the site of inbox answers the version
 		// of the latest GitHub release as plain text, kept 10 minutes; no download counted, nothing stored
 		$this->url_last_version = 'https://inbox.techsane.fr/api/download.php?version';
@@ -249,6 +249,12 @@ class modInbox extends DolibarrModules
 		$this->rights[$r][0] = $this->numero.sprintf('%02d', $r + 1);
 		$this->rights[$r][1] = 'InboxRightBlockedSenderWrite';
 		$this->rights[$r][4] = 'blockedsender';
+		$this->rights[$r][5] = 'write';
+		$r++;
+		// Common out of office (1.187.0): written on any mailbox of the entity, without giving access to its mails
+		$this->rights[$r][0] = $this->numero.sprintf('%02d', $r + 1);
+		$this->rights[$r][1] = 'InboxRightCommonAwayWrite';
+		$this->rights[$r][4] = 'commonaway';
 		$this->rights[$r][5] = 'write';
 		$r++;
 

@@ -610,13 +610,19 @@ class InboxSync
 			require_once __DIR__.'/inboxblockedsender.class.php';
 			$blocked = (new InboxBlockedSender($this->db))->applyAll($deadline);
 		}
+		// Common out of office (1.187.0): the mailboxes not written yet, or whose server did not answer
+		$away = 0;
+		if (microtime(true) < $deadline - 2) {
+			require_once __DIR__.'/inboxcommonaway.class.php';
+			$away = (new InboxCommonAway($this->db))->applyAll($deadline);
+		}
 		// Anti-spam engine of inbox (1.88.0): « Junk » and « Not junk » of the users learned, with the time left
 		$learned = 0;
 		require_once __DIR__.'/inboxspamcheck.class.php';
 		if (InboxSpamCheck::enabled() && microtime(true) < $deadline - 2) {
 			$learned = (new InboxSpamCheck($this->db))->processQueue($deadline)['learned'];
 		}
-		$this->output = ($blocked ? $blocked.' Sieve block(s) of the blocked senders written, ' : '').($learned ? $learned.' mail(s) learned by the anti-spam engine, ' : '').count($accounts).' mailbox(es), '.$total['new'].' new, '.$total['changed'].' changed, '.$total['deleted'].' removed, '.$total['errors'].' error(s), '.round(microtime(true) - $start, 1).' s';
+		$this->output = ($away ? $away.' script(s) checked for the common out of office, ' : '').($blocked ? $blocked.' Sieve block(s) of the blocked senders written, ' : '').($learned ? $learned.' mail(s) learned by the anti-spam engine, ' : '').count($accounts).' mailbox(es), '.$total['new'].' new, '.$total['changed'].' changed, '.$total['deleted'].' removed, '.$total['errors'].' error(s), '.round(microtime(true) - $start, 1).' s';
 
 		return 0;
 	}

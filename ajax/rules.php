@@ -23,6 +23,7 @@
 
 require __DIR__.'/inbox_ajax.inc.php';
 dol_include_once('/inbox/class/inboxrules.class.php');
+dol_include_once('/inbox/class/inboxcommonaway.class.php');
 
 $action = (string) inboxAjaxParam('action', 'aZ09');
 inboxAjaxStart(!in_array($action, array('get', 'script'), true));
@@ -39,8 +40,8 @@ function inboxRulesFail(InboxRules $rules)
 	global $langs;
 
 	$code = (string) $rules->errorCode;
-	$http = array('not_found' => 404, 'no_manage' => 403, 'edited' => 409, 'invalid' => 422, 'no_previous' => 409, 'server_refused' => 422);
-	$keys = array('not_found' => 'InboxErrorAccountNotFound', 'no_manage' => 'InboxRulesNoManage', 'edited' => 'InboxRulesEdited', 'invalid' => 'InboxRulesInvalid',
+	$http = array('not_found' => 404, 'no_manage' => 403, 'edited' => 409, 'busy' => 409, 'invalid' => 422, 'no_previous' => 409, 'server_refused' => 422);
+	$keys = array('not_found' => 'InboxErrorAccountNotFound', 'no_manage' => 'InboxRulesNoManage', 'edited' => 'InboxRulesEdited', 'busy' => 'InboxRulesBusy', 'invalid' => 'InboxRulesInvalid',
 		'no_previous' => 'InboxRulesNoPrevious', 'server_refused' => 'InboxRulesRefused', 'sieve_disabled' => 'InboxTestSieveDisabled', 'sieve_auth' => 'InboxRulesAuth',
 		'sieve_tls' => 'InboxTestSieveTls', 'sieve_no_tls' => 'InboxTestSieveNoTls');
 	$detail = in_array($code, array('server_refused', 'sieve_connect', 'invalid'), true) ? (string) $rules->error : '';
@@ -60,6 +61,9 @@ function inboxRulesFail(InboxRules $rules)
  */
 function inboxRulesState(InboxRules $rules, InboxAccount $account, array $state)
 {
+	global $db;
+
+	$state['common'] = (new InboxCommonAway($db))->forAccount((int) $account->id);
 	$state['folders'] = $rules->foldersOf($account);
 	$state['tags'] = $rules->tagsOf($account);
 	$state['addresses'] = $rules->addressesOf($account);

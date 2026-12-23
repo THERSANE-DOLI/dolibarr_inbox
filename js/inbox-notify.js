@@ -438,6 +438,9 @@
 		if (n.type === 'consumer_grant') {
 			return t('InboxNotifConsumerGrant', who, n.detail || '');
 		}
+		if (n.type === 'common_away') {
+			return t('InboxNotifCommonAway', who);
+		}
 		if (n.type === 'rule_redirect') {
 			return t('InboxNotifRuleRedirect', who);
 		}

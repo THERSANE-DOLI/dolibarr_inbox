@@ -1,0 +1,721 @@
+<?php
+/* Copyright (C) 2026 THERSANE www.thersane.fr
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * \file    inbox/class/inboxcommonaway.class.php
+ * \ingroup inbox
+ * \brief   Common out of office (1.187.0): written once, answered by several mailboxes
+ */
+
+require_once __DIR__.'/inboxaccount.class.php';
+require_once __DIR__.'/inboxactionlog.class.php';
+
+/**
+ * The common out of office lives in the database; InboxRules writes it in the Sieve script of each mailbox, after the
+ * out of office of the mailbox itself, which answers first and is never changed. Same path as the blocked senders: a
+ * fingerprint and a state per mailbox, the scheduled job writes what is missing.
+ *
+ * « written » of a mailbox is what its server holds, not what was asked: after « turn off », a mailbox whose server
+ * did not answer is still shown as answering.
+ */
+class InboxCommonAway
+{
+	const STATUS_DRAFT = 0;
+	const STATUS_ON = 1;
+	const STATUS_OFF = 2;
+
+	/** Mailbox in, taken out by the managers of the common out of office, taken out by a manager of the mailbox */
+	const LINK_IN = 1;
+	const LINK_REMOVED = 0;
+	const LINK_LEFT = 9;
+
+	const STATE_OK = 'ok';
+	const STATE_PENDING = 'pending';
+	const STATE_FOREIGN = 'foreign';
+	const STATE_NOSIEVE = 'nosieve';
+	/** The server does not read the dates: it would answer at once, not from the first day */
+	const STATE_NODATE = 'nodate';
+	const STATE_PROTECTED = 'protected';
+	const STATE_ERROR = 'error';
+
+	/** A mailbox where the writing failed is tried again after this time (s) */
+	const RETRY_SECONDS = 3600;
+	/** The banner tells a planned one this number of days before */
+	const BANNER_DAYS = 7;
+	const MAX_ACCOUNTS = 1000;
+
+	/** @var DoliDB */
+	protected $db;
+
+	/** @var string Message for the user, translated */
+	public $error = '';
+
+	/**
+	 * @param DoliDB $db Database handler
+	 */
+	public function __construct(DoliDB $db)
+	{
+		$this->db = $db;
+	}
+
+	/**
+	 * @param User $user User
+	 * @return bool Right « manage the common out of office »; it gives no access to the mails
+	 */
+	public static function isManager(User $user)
+	{
+		return (bool) $user->hasRight('inbox', 'commonaway', 'write');
+	}
+
+	/**
+	 * @param int $days Days added
+	 * @return string Today for the server (YYYY-MM-DD)
+	 */
+	public static function today($days = 0)
+	{
+		return dol_print_date(dol_now() + $days * 86400, '%Y-%m-%d', 'tzserver');
+	}
+
+	/**
+	 * @param string $key  Key
+	 * @param string $arg  Argument
+	 * @param string $arg2 Argument
+	 * @param int    $code Returned
+	 * @return int
+	 */
+	protected function fail($key, $arg = '', $arg2 = '', $code = -1)
+	{
+		global $langs;
+
+		$this->error = $langs->transnoentities($key, $arg, $arg2);
+
+		return $code;
+	}
+
+	/**
+	 * Rows of a query; none when the tables are missing (files updated, module not activated again yet)
+	 *
+	 * @param string $sql Query ending with a LIMIT
+	 * @return object[]
+	 */
+	protected function rows($sql)
+	{
+		$rows = $this->db->getRows($sql);
+
+		return is_array($rows) ? $rows : array();
+	}
+
+	// ---------- What the script of a mailbox must hold ----------
+
+	/**
+	 * @param int      $accountId Mailbox
+	 * @param string[] $addresses Addresses of the mailbox (the answer is sent for these only)
+	 * @return array{items:list<array<string,mixed>>,hash:string,addresses:string[]} hash '' when there is nothing to write
+	 */
+	public function forScript($accountId, array $addresses)
+	{
+		$p = $this->db->prefix();
+		// Kept one more day: the day of the mail server may end after the one of Dolibarr
+		$rows = $this->rows("SELECT a.rowid, a.date_from, a.date_to, a.subject, a.message, a.days FROM ".$p."inbox_common_away as a"
+			." INNER JOIN ".$p."inbox_common_away_account as l ON l.fk_common_away = a.rowid"
+			." WHERE l.fk_account = ".((int) $accountId)." AND l.status = ".self::LINK_IN." AND a.status = ".self::STATUS_ON
+			." AND a.date_to >= '".$this->db->escape(self::today(-1))."' ORDER BY a.date_from, a.rowid LIMIT 50");
+		$items = array();
+		foreach ($rows as $r) {
+			$items[] = array('id' => (int) $r->rowid, 'from' => substr((string) $r->date_from, 0, 10), 'to' => substr((string) $r->date_to, 0, 10),
+				'subject' => (string) $r->subject, 'text' => (string) $r->message, 'days' => (int) $r->days);
+		}
+
+		return array('items' => $items, 'hash' => $items ? sha1((string) json_encode(array($items, $addresses))) : '', 'addresses' => $addresses);
+	}
+
+	/**
+	 * State of a mailbox after a writing (or a try)
+	 *
+	 * @param int         $accountId Mailbox
+	 * @param string      $hash      What had to be written ('' = nothing)
+	 * @param string      $state     STATE_*
+	 * @param string      $error     Message
+	 * @param int[]|null  $written   Common out of office held by the script now, null when unknown (nothing changed)
+	 * @return void
+	 */
+	public function saveState($accountId, $hash, $state, $error = '', $written = null)
+	{
+		$p = $this->db->prefix();
+		// Nothing to write and nothing held: done, even when its server does not answer (it would be tried for ever)
+		$done = $hash === '' && ($state === self::STATE_OK
+			|| !is_object($this->db->getRow("SELECT rowid FROM ".$p."inbox_common_away_account WHERE fk_account = ".((int) $accountId)." AND written = 1")));
+		if ($done) {
+			$error = '';
+		}
+		$this->db->query("UPDATE ".$p."inbox_account SET common_away_hash = ".($hash !== '' ? "'".$this->db->escape($hash)."'" : 'NULL').","
+			." common_away_state = ".($done ? 'NULL' : "'".$this->db->escape($state)."'").","
+			." common_away_error = ".($error !== '' ? "'".$this->db->escape(dol_trunc($error, 250, 'right', 'UTF-8', 1))."'" : 'NULL').","
+			." common_away_date = '".$this->db->idate(dol_now())."' WHERE rowid = ".((int) $accountId));
+		if ($written === null) {
+			return;
+		}
+		$ids = implode(',', array_map('intval', $written));
+		$this->db->query("UPDATE ".$p."inbox_common_away_account SET written = 0 WHERE fk_account = ".((int) $accountId)." AND written = 1".($ids !== '' ? " AND fk_common_away NOT IN (".$ids.")" : ''));
+		if ($ids !== '') {
+			$this->db->query("UPDATE ".$p."inbox_common_away_account SET written = 1 WHERE fk_account = ".((int) $accountId)." AND fk_common_away IN (".$ids.")");
+		}
+	}
+
+	/**
+	 * @param int $accountId Mailbox
+	 * @return bool Something is written, or was tried, on this mailbox
+	 */
+	public function isTracked($accountId)
+	{
+		$row = $this->db->getRow("SELECT common_away_state FROM ".$this->db->prefix()."inbox_account WHERE rowid = ".((int) $accountId));
+
+		return is_object($row) && (string) $row->common_away_state !== '';
+	}
+
+	/**
+	 * Mailboxes to write again at the next pass
+	 *
+	 * @param int[] $accountIds Mailboxes
+	 * @return void
+	 */
+	public function setPending(array $accountIds)
+	{
+		$ids = implode(',', array_filter(array_map('intval', $accountIds)));
+		if ($ids !== '') {
+			$this->db->query("UPDATE ".$this->db->prefix()."inbox_account SET common_away_state = '".self::STATE_PENDING."', common_away_error = NULL WHERE rowid IN (".$ids.")");
+		}
+	}
+
+	/**
+	 * Write the script of one mailbox now
+	 *
+	 * @param InboxAccount $account Mailbox
+	 * @return void The state is in the database
+	 */
+	public function apply(InboxAccount $account)
+	{
+		require_once __DIR__.'/inboxrules.class.php';
+		if ($account->isProtected()) {
+			// Its password is not on the server
+			$rules = new InboxRules($this->db);
+			$this->saveState((int) $account->id, $this->forScript((int) $account->id, $rules->addressesOf($account))['hash'], self::STATE_PROTECTED);
+			return;
+		}
+		(new InboxRules($this->db))->applyBlocked($account);
+	}
+
+	/**
+	 * Scheduled job: the mailboxes whose script is not what it must be (not written yet, address changed, period over),
+	 * and again after an hour those where it failed
+	 *
+	 * @param float $deadline Microtime not to go beyond
+	 * @return int Mailboxes tried
+	 */
+	public function applyAll($deadline)
+	{
+		global $conf;
+
+		require_once __DIR__.'/inboxrules.class.php';
+		$p = $this->db->prefix();
+		$rows = $this->rows("SELECT c.rowid, c.common_away_hash, c.common_away_state, c.common_away_date FROM ".$p."inbox_account as c WHERE c.entity = ".((int) $conf->entity)
+			." AND c.status = ".InboxAccount::STATUS_ACTIVE." AND (c.common_away_state IS NOT NULL OR EXISTS (SELECT l.rowid FROM ".$p."inbox_common_away_account as l"
+			." INNER JOIN ".$p."inbox_common_away as a ON a.rowid = l.fk_common_away WHERE l.fk_account = c.rowid AND l.status = ".self::LINK_IN
+			." AND a.status = ".self::STATUS_ON." AND a.date_to >= '".$this->db->escape(self::today(-1))."')) ORDER BY c.common_away_date, c.rowid LIMIT ".self::MAX_ACCOUNTS);
+		$done = 0;
+		$rules = new InboxRules($this->db);
+		foreach ($rows as $r) {
+			if (microtime(true) > $deadline) {
+				break;
+			}
+			$account = new InboxAccount($this->db);
+			if ($account->fetch((int) $r->rowid) <= 0) {
+				continue;
+			}
+			$state = (string) $r->common_away_state;
+			$same = (string) $r->common_away_hash === $this->forScript((int) $account->id, $rules->addressesOf($account))['hash'];
+			if ($same && $state === self::STATE_OK) {
+				continue;
+			}
+			if ($same && $state !== '' && $state !== self::STATE_PENDING && (int) $this->db->jdate($r->common_away_date) > dol_now() - self::RETRY_SECONDS) {
+				continue;
+			}
+			$this->apply($account);
+			$done++;
+		}
+
+		return $done;
+	}
+
+	// ---------- Reading ----------
+
+	/**
+	 * @param object $r Row
+	 * @return array<string,mixed>
+	 */
+	protected static function shape($r)
+	{
+		$from = substr((string) $r->date_from, 0, 10);
+		$to = substr((string) $r->date_to, 0, 10);
+		$today = self::today();
+		$phase = 'draft';
+		if ((int) $r->status === self::STATUS_OFF) {
+			$phase = 'off';
+		} elseif ((int) $r->status === self::STATUS_ON) {
+			$phase = $to < $today ? 'over' : ($from > $today ? 'planned' : 'running');
+		}
+
+		return array('id' => (int) $r->rowid, 'label' => (string) $r->label, 'from' => $from, 'to' => $to, 'subject' => (string) $r->subject, 'text' => (string) $r->message,
+			'days' => (int) $r->days, 'status' => (int) $r->status, 'phase' => $phase);
+	}
+
+	/**
+	 * @param int $limit  Lines
+	 * @param int $offset First line
+	 * @return list<array<string,mixed>> With the number of mailboxes, ready, and still answering while they should not
+	 */
+	public function fetchAll($limit, $offset = 0)
+	{
+		global $conf;
+
+		$p = $this->db->prefix();
+		$count = function ($where) use ($p) {
+			return "(SELECT COUNT(l.rowid) FROM ".$p."inbox_common_away_account as l INNER JOIN ".$p."inbox_account as c ON c.rowid = l.fk_account WHERE l.fk_common_away = a.rowid AND ".$where.")";
+		};
+		$rows = $this->rows("SELECT a.rowid, a.label, a.date_from, a.date_to, a.subject, a.message, a.days, a.status, ".$count("l.status = ".self::LINK_IN)." as nb,"
+			." ".$count("l.status = ".self::LINK_IN." AND l.written = 1 AND c.common_away_state = '".self::STATE_OK."'")." as nbready, ".$count("l.written = 1")." as nbwritten,"
+			." ".$count("l.written = 1 AND l.status <> ".self::LINK_IN)." as nbout"
+			." FROM ".$p."inbox_common_away as a WHERE a.entity = ".((int) $conf->entity)." ORDER BY a.date_from DESC, a.rowid DESC LIMIT ".((int) $limit)." OFFSET ".((int) $offset));
+
+		return array_map(function ($r) {
+			$x = self::shape($r);
+			$x['accounts'] = (int) $r->nb;
+			$x['ready'] = (int) $r->nbready;
+			$x['still'] = $x['to'] < self::today() ? 0 : ($x['status'] === self::STATUS_ON ? (int) $r->nbout : (int) $r->nbwritten);
+			return $x;
+		}, $rows);
+	}
+
+	/**
+	 * @return int
+	 */
+	public function count()
+	{
+		global $conf;
+
+		$row = $this->db->getRow("SELECT COUNT(rowid) as n FROM ".$this->db->prefix()."inbox_common_away WHERE entity = ".((int) $conf->entity));
+
+		return is_object($row) ? (int) $row->n : 0;
+	}
+
+	/**
+	 * @param int $id Common out of office
+	 * @return array<string,mixed>|null
+	 */
+	public function fetch($id)
+	{
+		global $conf;
+
+		$r = $this->db->getRow("SELECT rowid, label, date_from, date_to, subject, message, days, status FROM ".$this->db->prefix()."inbox_common_away WHERE rowid = ".((int) $id)." AND entity = ".((int) $conf->entity));
+
+		return is_object($r) ? self::shape($r) : null;
+	}
+
+	/**
+	 * The active mailboxes of the entity: name, address, type, what stops the common out of office there, their own out of
+	 * office, and their state in this one. Nothing else of the mailboxes: the user may not have access to them
+	 *
+	 * @param array<string,mixed>|null $away Common out of office (fetch), null for a new one
+	 * @return list<array<string,mixed>>
+	 */
+	public function accounts($away = null)
+	{
+		global $conf;
+
+		$p = $this->db->prefix();
+		$rows = $this->rows("SELECT c.rowid, c.email, c.label, c.type, c.sieve_port, c.server_info, c.protected, c.away_from, c.away_to, c.common_away_state, c.common_away_error,"
+			." l.status as linkstatus, l.written, u.firstname, u.lastname, u.login FROM ".$p."inbox_account as c"
+			." LEFT JOIN ".$p."inbox_common_away_account as l ON l.fk_account = c.rowid AND l.fk_common_away = ".($away ? (int) $away['id'] : 0)
+			." LEFT JOIN ".$p."user as u ON u.rowid = c.fk_user_owner"
+			." WHERE c.entity = ".((int) $conf->entity)." AND c.status = ".InboxAccount::STATUS_ACTIVE." ORDER BY c.label, c.email LIMIT ".self::MAX_ACCOUNTS);
+		$out = array();
+		foreach ($rows as $r) {
+			$link = $r->linkstatus === null ? null : (int) $r->linkstatus;
+			$x = array('id' => (int) $r->rowid, 'email' => (string) $r->email, 'label' => (string) $r->label, 'type' => (string) $r->type,
+				'owner' => trim($r->firstname.' '.$r->lastname) !== '' ? trim($r->firstname.' '.$r->lastname) : (string) $r->login,
+				'blocked' => self::obstacle($r), 'in' => $link === self::LINK_IN, 'left' => $link === self::LINK_LEFT, 'state' => '', 'error' => '', 'still' => false,
+				'own' => (string) $r->away_to !== '' ? array('from' => substr((string) $r->away_from, 0, 10), 'to' => substr((string) $r->away_to, 0, 10)) : null);
+			if ($away && $away['to'] >= self::today()) {
+				$wanted = $away['status'] === self::STATUS_ON && $link === self::LINK_IN;
+				if ($wanted) {
+					$x['state'] = (string) $r->common_away_state !== '' ? (string) $r->common_away_state : self::STATE_PENDING;
+					$x['error'] = (string) $r->common_away_error;
+				}
+				// Its server still holds it: a try to take it out is needed
+				$x['still'] = !$wanted && (int) $r->written === 1;
+				if ($x['still']) {
+					$x['error'] = (string) $r->common_away_error;
+				}
+			}
+			$out[] = $x;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * What is known to stop the common out of office on a mailbox, before any try
+	 *
+	 * @param object $r Row (protected, sieve_port, server_info)
+	 * @return string '' or a STATE_*
+	 */
+	protected static function obstacle($r)
+	{
+		if ((int) $r->protected === 1) {
+			return self::STATE_PROTECTED;
+		}
+		if ((int) $r->sieve_port <= 0) {
+			return self::STATE_NOSIEVE;
+		}
+		// Extensions seen by the last test of the connection
+		$info = json_decode((string) $r->server_info, true);
+		$ext = is_array($info) && !empty($info['sieve']['extensions']) ? array_map('strtolower', (array) $info['sieve']['extensions']) : array();
+		if ($ext && !in_array('vacation', $ext, true)) {
+			return self::STATE_NOSIEVE;
+		}
+
+		return $ext && (!in_array('date', $ext, true) || !in_array('relational', $ext, true)) ? self::STATE_NODATE : '';
+	}
+
+	/**
+	 * Common out of office of a mailbox (its tab Out of office): the ones not over, turned on or still answering
+	 *
+	 * @param int $accountId Mailbox
+	 * @return list<array<string,mixed>>
+	 */
+	public function forAccount($accountId)
+	{
+		$p = $this->db->prefix();
+		$rows = $this->rows("SELECT a.rowid, a.label, a.date_from, a.date_to, a.subject, a.message, a.days, a.status, l.status as linkstatus, l.written, c.common_away_state"
+			." FROM ".$p."inbox_common_away as a INNER JOIN ".$p."inbox_common_away_account as l ON l.fk_common_away = a.rowid INNER JOIN ".$p."inbox_account as c ON c.rowid = l.fk_account"
+			." WHERE l.fk_account = ".((int) $accountId)." AND a.date_to >= '".$this->db->escape(self::today())."'"
+			." AND (l.written = 1 OR (a.status = ".self::STATUS_ON." AND l.status IN (".self::LINK_IN.", ".self::LINK_LEFT."))) ORDER BY a.date_from, a.rowid LIMIT 50");
+
+		return array_map(function ($r) {
+			$x = self::shape($r);
+			$wanted = $x['status'] === self::STATUS_ON && (int) $r->linkstatus === self::LINK_IN;
+			$x['in'] = (int) $r->linkstatus === self::LINK_IN;
+			$x['state'] = $wanted ? ((string) $r->common_away_state !== '' ? (string) $r->common_away_state : self::STATE_PENDING) : '';
+			$x['still'] = !$wanted && (int) $r->written === 1;
+			return $x;
+		}, $rows);
+	}
+
+	/**
+	 * For the banner: what the servers of these mailboxes hold, running or in the next days
+	 *
+	 * @param int[] $accountIds Mailboxes the user reads
+	 * @return array<int,list<array{id:int,label:string,from:string,to:string}>> Per mailbox
+	 */
+	public function banner(array $accountIds)
+	{
+		$ids = implode(',', array_filter(array_map('intval', $accountIds)));
+		if ($ids === '') {
+			return array();
+		}
+		$p = $this->db->prefix();
+		$out = array();
+		foreach ($this->rows("SELECT l.fk_account, a.rowid, a.label, a.date_from, a.date_to FROM ".$p."inbox_common_away as a INNER JOIN ".$p."inbox_common_away_account as l ON l.fk_common_away = a.rowid"
+			." WHERE l.fk_account IN (".$ids.") AND l.written = 1 AND a.date_to >= '".$this->db->escape(self::today())."' AND a.date_from <= '".$this->db->escape(self::today(self::BANNER_DAYS))."'"
+			." ORDER BY a.date_from, a.rowid LIMIT 5000") as $r) {
+			$out[(int) $r->fk_account][] = array('id' => (int) $r->rowid, 'label' => (string) $r->label, 'from' => substr((string) $r->date_from, 0, 10), 'to' => substr((string) $r->date_to, 0, 10));
+		}
+
+		return $out;
+	}
+
+	// ---------- Writing ----------
+
+	/**
+	 * Create or change; one already turned on stays on, its mailboxes are to be written again
+	 *
+	 * @param User                $user User
+	 * @param int                 $id   0 = new
+	 * @param array<string,mixed> $data label, from, to, subject, text, days, accounts (ids)
+	 * @param bool                $on   Turn it on
+	 * @return int Id, < 0 if KO ($this->error)
+	 */
+	public function save(User $user, $id, array $data, $on)
+	{
+		global $conf;
+
+		$away = null;
+		if ($id > 0) {
+			$away = $this->fetch($id);
+			if (!$away) {
+				return $this->fail('InboxCommonAwayNotFound', '', '', -4);
+			}
+		}
+		$line = function ($v, $len) {
+			return mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]/', ' ', (string) $v)), 0, $len, 'UTF-8');
+		};
+		$date = function ($v) {
+			return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string) $v, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? (string) $v : '';
+		};
+		$label = $line($data['label'] ?? '', 128);
+		$from = $date($data['from'] ?? '');
+		$to = $date($data['to'] ?? '');
+		$subject = $line($data['subject'] ?? '', 200);
+		$text = mb_substr(str_replace("\r\n", "\n", (string) ($data['text'] ?? '')), 0, 5000, 'UTF-8');
+		$days = max(1, min(30, (int) ($data['days'] ?? 1)));
+		// One turned on is never left half filled
+		$on = $on || ($away && $away['status'] === self::STATUS_ON);
+		if ($label === '') {
+			return $this->fail('InboxCommonAwayNoLabel');
+		}
+		if (($from !== '' && $to !== '' && $to < $from) || ($on && ($from === '' || $to === ''))) {
+			return $this->fail('InboxAwayBadDates');
+		}
+		if ($on && $to < self::today()) {
+			return $this->fail('InboxCommonAwayPast');
+		}
+		if ($on && trim($text) === '') {
+			return $this->fail('InboxAwayNoText');
+		}
+		// Only mailboxes of the entity it can be written on; one already in stays (its server may be fixed), one that left
+		// is never put back by the others
+		$wanted = array_flip(array_map('intval', (array) ($data['accounts'] ?? array())));
+		$ids = array();
+		$known = array();
+		foreach ($this->accounts($away) as $a) {
+			$known[$a['id']] = $a;
+			if (isset($wanted[$a['id']]) && !$a['left'] && ($a['blocked'] === '' || $a['in'])) {
+				$ids[] = $a['id'];
+			}
+		}
+		if ($on && !$ids) {
+			return $this->fail('InboxCommonAwayNoAccount');
+		}
+		if ($on) {
+			$other = $this->overlap($id, $from, $to, $ids);
+			if ($other) {
+				return $this->fail('InboxCommonAwayOverlap', (string) $other->label, (string) ($other->boxlabel !== null && $other->boxlabel !== '' ? $other->boxlabel : $other->email));
+			}
+		}
+
+		$p = $this->db->prefix();
+		$q = function ($v) {
+			return $v === '' ? 'NULL' : "'".$this->db->escape($v)."'";
+		};
+		$status = $on ? self::STATUS_ON : ($away ? $away['status'] : self::STATUS_DRAFT);
+		$this->db->begin();
+		if ($away) {
+			$ok = $this->db->query("UPDATE ".$p."inbox_common_away SET label = ".$q($label).", date_from = ".$q($from).", date_to = ".$q($to).", subject = ".$q($subject).", message = ".$q($text).","
+				." days = ".$days.", status = ".$status.", fk_user_modif = ".((int) $user->id)." WHERE rowid = ".((int) $id));
+		} else {
+			$ok = $this->db->query("INSERT INTO ".$p."inbox_common_away (entity, label, date_from, date_to, subject, message, days, status, date_creation, fk_user_creat) VALUES ("
+				.((int) $conf->entity).", ".$q($label).", ".$q($from).", ".$q($to).", ".$q($subject).", ".$q($text).", ".$days.", ".$status.", '".$this->db->idate(dol_now())."', ".((int) $user->id).")");
+			$id = $ok ? (int) $this->db->last_insert_id($p.'inbox_common_away') : 0;
+		}
+		$old = array();
+		foreach ($this->rows("SELECT fk_account, status FROM ".$p."inbox_common_away_account WHERE fk_common_away = ".((int) $id)." LIMIT 5000") as $r) {
+			$old[(int) $r->fk_account] = (int) $r->status;
+		}
+		foreach ($ids as $a) {
+			if (!isset($old[$a])) {
+				$ok = $ok && $this->db->query("INSERT INTO ".$p."inbox_common_away_account (fk_common_away, fk_account, status) VALUES (".((int) $id).", ".$a.", ".self::LINK_IN.")");
+			} elseif ($old[$a] !== self::LINK_IN) {
+				$ok = $ok && $this->db->query("UPDATE ".$p."inbox_common_away_account SET status = ".self::LINK_IN." WHERE fk_common_away = ".((int) $id)." AND fk_account = ".$a);
+			}
+		}
+		$removed = array_keys(array_filter($old, function ($s, $a) use ($ids) {
+			return $s === self::LINK_IN && !in_array($a, $ids, true);
+		}, ARRAY_FILTER_USE_BOTH));
+		if ($removed) {
+			$ok = $ok && $this->db->query("UPDATE ".$p."inbox_common_away_account SET status = ".self::LINK_REMOVED." WHERE fk_common_away = ".((int) $id)." AND fk_account IN (".implode(',', $removed).")");
+		}
+		if (!$ok) {
+			$this->error = $this->db->lasterror();
+			$this->db->rollback();
+			return -2;
+		}
+		if ($status === self::STATUS_ON) {
+			$this->setPending(array_merge($ids, $removed));
+		}
+		$this->db->commit();
+
+		if ($status === self::STATUS_ON) {
+			foreach ($ids as $a) {
+				$this->log($user, $a, $label.', '.$from.' > '.$to);
+			}
+			foreach ($removed as $a) {
+				$this->log($user, $a, $label.', off');
+			}
+			$this->notifyOwners($user, (int) $id, $label, $ids);
+		}
+
+		return (int) $id;
+	}
+
+	/**
+	 * Another common out of office turned on, on one of these mailboxes, at the same dates
+	 *
+	 * @param int    $id   This one
+	 * @param string $from First day
+	 * @param string $to   Last day
+	 * @param int[]  $ids  Mailboxes
+	 * @return object|null label, boxlabel, email
+	 */
+	protected function overlap($id, $from, $to, array $ids)
+	{
+		$p = $this->db->prefix();
+		$row = $this->db->getRow("SELECT a.label, c.label as boxlabel, c.email FROM ".$p."inbox_common_away as a INNER JOIN ".$p."inbox_common_away_account as l ON l.fk_common_away = a.rowid"
+			." INNER JOIN ".$p."inbox_account as c ON c.rowid = l.fk_account WHERE a.rowid <> ".((int) $id)." AND a.status = ".self::STATUS_ON." AND l.status = ".self::LINK_IN
+			." AND l.fk_account IN (".implode(',', array_map('intval', $ids)).") AND a.date_from <= '".$this->db->escape($to)."' AND a.date_to >= '".$this->db->escape($from)."' ORDER BY a.date_from");
+
+		return is_object($row) ? $row : null;
+	}
+
+	/**
+	 * Turn it off everywhere: the mailboxes are to be written again (apply), each one answers until it is done
+	 *
+	 * @param User $user User
+	 * @param int  $id   Common out of office
+	 * @return int 1 if OK, < 0 if KO
+	 */
+	public function turnOff(User $user, $id)
+	{
+		$away = $this->fetch($id);
+		if (!$away) {
+			return $this->fail('InboxCommonAwayNotFound', '', '', -4);
+		}
+		if ($away['status'] !== self::STATUS_ON) {
+			return 1;
+		}
+		$p = $this->db->prefix();
+		if (!$this->db->query("UPDATE ".$p."inbox_common_away SET status = ".self::STATUS_OFF.", fk_user_modif = ".((int) $user->id)." WHERE rowid = ".((int) $id))) {
+			$this->error = $this->db->lasterror();
+			return -2;
+		}
+		$ids = array();
+		foreach ($this->rows("SELECT fk_account FROM ".$p."inbox_common_away_account WHERE fk_common_away = ".((int) $id)." AND (status = ".self::LINK_IN." OR written = 1) LIMIT 5000") as $r) {
+			$ids[] = (int) $r->fk_account;
+			$this->log($user, (int) $r->fk_account, $away['label'].', off');
+		}
+		$this->setPending($ids);
+
+		return 1;
+	}
+
+	/**
+	 * Remove a draft, or one that no server holds any more
+	 *
+	 * @param int $id Common out of office
+	 * @return int 1 if OK, < 0 if KO
+	 */
+	public function delete($id)
+	{
+		$away = $this->fetch($id);
+		if (!$away) {
+			return $this->fail('InboxCommonAwayNotFound', '', '', -4);
+		}
+		$p = $this->db->prefix();
+		$held = $this->db->getRow("SELECT rowid FROM ".$p."inbox_common_away_account WHERE fk_common_away = ".((int) $id)." AND written = 1");
+		if ($away['to'] >= self::today() && ($away['status'] === self::STATUS_ON || is_object($held))) {
+			return $this->fail('InboxCommonAwayDeleteOn');
+		}
+		$this->db->begin();
+		if (!$this->db->query("DELETE FROM ".$p."inbox_common_away_account WHERE fk_common_away = ".((int) $id)) || !$this->db->query("DELETE FROM ".$p."inbox_common_away WHERE rowid = ".((int) $id))) {
+			$this->error = $this->db->lasterror();
+			$this->db->rollback();
+			return -2;
+		}
+		$this->db->commit();
+
+		return 1;
+	}
+
+	/**
+	 * A manager of a mailbox takes it out of a common out of office, or puts it back
+	 *
+	 * @param User         $user    User (level manage on the mailbox, checked by the caller)
+	 * @param InboxAccount $account Mailbox
+	 * @param int          $id      Common out of office
+	 * @param bool         $out     Take out
+	 * @return int 1 if OK, < 0 if KO
+	 */
+	public function setOut(User $user, InboxAccount $account, $id, $out)
+	{
+		$away = $this->fetch($id);
+		$p = $this->db->prefix();
+		$link = $away ? $this->db->getRow("SELECT status FROM ".$p."inbox_common_away_account WHERE fk_common_away = ".((int) $id)." AND fk_account = ".((int) $account->id)) : null;
+		// Only out of « in », only back from « out »: one removed by its managers is not put back from here
+		if (!is_object($link) || (int) $link->status !== ($out ? self::LINK_IN : self::LINK_LEFT)) {
+			return $this->fail('InboxCommonAwayNotFound', '', '', -4);
+		}
+		if (!$out && $away['status'] === self::STATUS_ON) {
+			$other = $this->overlap($id, $away['from'], $away['to'], array((int) $account->id));
+			if ($other) {
+				return $this->fail('InboxCommonAwayOverlap', (string) $other->label, (string) ($other->boxlabel ?: $other->email));
+			}
+		}
+		if (!$this->db->query("UPDATE ".$p."inbox_common_away_account SET status = ".($out ? self::LINK_LEFT : self::LINK_IN).", fk_user_out = ".($out ? (int) $user->id : 'NULL').","
+			." date_out = ".($out ? "'".$this->db->idate(dol_now())."'" : 'NULL')." WHERE fk_common_away = ".((int) $id)." AND fk_account = ".((int) $account->id))) {
+			$this->error = $this->db->lasterror();
+			return -2;
+		}
+		$this->setPending(array((int) $account->id));
+		$this->log($user, (int) $account->id, $away['label'].($out ? ', out' : ', in'));
+
+		return 1;
+	}
+
+	/**
+	 * @param User   $user      Author
+	 * @param int    $accountId Mailbox
+	 * @param string $detail    Detail
+	 * @return void
+	 */
+	protected function log(User $user, $accountId, $detail)
+	{
+		InboxActionLog::add($this->db, $user, (int) $accountId, 'common_away', array((object) array('message_id' => '', 'subject' => '')), '', '', 0, $detail);
+	}
+
+	/**
+	 * The owner of a personal mailbox is told once that it will answer, with the link to take it out
+	 *
+	 * @param User   $user  Author
+	 * @param int    $id    Common out of office
+	 * @param string $label Its name
+	 * @param int[]  $ids   Mailboxes
+	 * @return void
+	 */
+	protected function notifyOwners(User $user, $id, $label, array $ids)
+	{
+		require_once __DIR__.'/inboxnotification.class.php';
+		$p = $this->db->prefix();
+		$notify = new InboxNotification($this->db);
+		foreach ($this->rows("SELECT c.rowid, c.fk_user_owner FROM ".$p."inbox_account as c INNER JOIN ".$p."inbox_common_away_account as l ON l.fk_account = c.rowid AND l.fk_common_away = ".((int) $id)
+			." WHERE c.rowid IN (".implode(',', array_map('intval', $ids)).") AND c.type = '".InboxAccount::TYPE_PERSONAL."' AND c.fk_user_owner > 0 AND l.date_notified IS NULL LIMIT ".self::MAX_ACCOUNTS) as $r) {
+			if ((int) $r->fk_user_owner !== (int) $user->id) {
+				$notify->add((int) $r->fk_user_owner, 'common_away', array('account' => (int) $r->rowid, 'actor' => (int) $user->id,
+					'url' => '#/settings/accounts/'.((int) $r->rowid).'/away', 'payload' => array('subject' => $label, 'text' => '')));
+			}
+			$this->db->query("UPDATE ".$p."inbox_common_away_account SET date_notified = '".$this->db->idate(dol_now())."' WHERE fk_common_away = ".((int) $id)." AND fk_account = ".((int) $r->rowid));
+		}
+	}
+}

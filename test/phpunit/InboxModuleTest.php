@@ -55,8 +55,9 @@ class InboxModuleTest extends InboxTestCase
 		activateModule('modInbox');
 		activateModule('modInbox');
 		$this->assertSame($before, $count());
-		// Rights: messages, webmail, mailboxes, recognized domains (1.59.0), blocked senders (1.85.0)
-		$this->assertSame(5, $before[2]);
+		// Rights: messages, webmail, mailboxes, recognized domains (1.59.0), blocked senders (1.85.0),
+		// common out of office (1.187.0)
+		$this->assertSame(6, $before[2]);
 	}
 
 	/**

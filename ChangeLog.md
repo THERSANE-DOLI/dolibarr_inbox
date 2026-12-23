@@ -1,5 +1,12 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: common out of office, one automatic answer for several mailboxes :   1.187.0
+  - Settings > Common out of office (new right, no access to the mails): message, dates, mailboxes, a check before
+    turning on, the state of each mailbox, everything turned off at once. To activate again: tables, columns, right.
+  - the out of office of a mailbox is never changed and answers first; its managers may take the mailbox out, the
+    owner of a personal one is told, one line in the banner for all the mailboxes.
+  - the script of a mailbox has one writer at a time: rules saved during a pass of the scheduled job are not lost.
+
 - FIX: an inactive tag is hidden on the mails, no longer replaced by the next one :   1.186.1
   - its keyword ($label1 of Thunderbird for Important) was read as the alias of the first active tag: the mails showed
     this tag instead, and the filter by this tag found them.

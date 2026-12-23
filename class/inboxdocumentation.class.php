@@ -73,6 +73,7 @@ class InboxDocumentation
 				'shared_domains' => array('icon' => 'fa-globe', 'version' => '1.76.0', 'files' => array('en_US' => 'admin/shared-domains.md')),
 				'data_sources' => array('icon' => 'fa-file-import', 'version' => '1.72.0', 'files' => array('en_US' => 'admin/data-sources.md')),
 				'module_subscriptions' => array('icon' => 'fa-plug', 'version' => '1.112.0', 'files' => array('en_US' => 'admin/module-subscriptions.md')),
+				'common_away' => array('icon' => 'fa-calendar-times', 'version' => '1.187.0', 'files' => array('en_US' => 'admin/common-out-of-office.md')),
 				'gone_mails' => array('icon' => 'fa-unlink', 'version' => '1.114.0', 'files' => array('en_US' => 'admin/gone-mails.md')),
 			)),
 			'InboxDocGroupDev' => array('icon' => 'fa-code', 'pages' => array(

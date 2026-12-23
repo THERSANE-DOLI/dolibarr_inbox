@@ -1205,7 +1205,7 @@
 	function awayNotes() {
 		const fmt = d => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 		const today = new Date().toISOString().slice(0, 10);
-		return S.accounts.filter(a => a.away && a.away.to >= today).map(a => '<div class="ibx-awaynote" role="status">' + ic('warning')
+		return I.commonAway.banner(S.accounts) + S.accounts.filter(a => a.away && a.away.to >= today).map(a => '<div class="ibx-awaynote" role="status">' + ic('warning')
 			+ '<span>' + (a.away.from > today ? th('InboxAwayNotePlanned', accountName(a), fmt(a.away.from), fmt(a.away.to)) : th('InboxAwayNoteActive', accountName(a), fmt(a.away.to))) + '</span>'
 			+ (a.level === 'manage' ? '<span class="ibx-awaynote__acts"><button type="button" class="ibx-linkbtn ibx-js-awayoff" data-account="' + a.id + '">' + th('InboxAwayTurnOff') + '</button>'
 				+ '<a class="ibx-linkbtn" href="#/settings/accounts/' + a.id + '/away">' + th('InboxEdit') + '</a></span>' : '') + '</div>').join('');

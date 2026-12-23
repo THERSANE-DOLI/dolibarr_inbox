@@ -7,6 +7,8 @@
   `dev/bin/icon-picker.html`; the files of the icons added to `icons.json` are copied from the package at the build.
 - Local test mail server: `dev/dovecot/run.sh` (Docker, IMAP 127.0.0.1:10143, Sieve 14190, SMTP submission 10587,
   test values only) then `python3 dev/dovecot/seed.py`.
+  `dev/dovecot/deliver.sh <mailbox> <sender> < mail.eml` delivers a mail with the Sieve script of the mailbox run; the
+  automatic answers go to Mailpit.
 - Tests: `INBOX_DOLIBARR_HTDOCS=/path/htdocs DOLI_TEST_DB=<test database> ~/bin/phpunit -c test/phpunit/phpunit.xml`,
   on a test database only (the bootstrap refuses the others). The HTTP tests need `INBOX_TEST_URL`,
   `INBOX_TEST_LOGIN`, `INBOX_TEST_PASSWORD` of a test instance.

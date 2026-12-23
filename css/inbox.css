@@ -2452,6 +2452,19 @@ textarea.ibx-field { min-height: 8rem; resize: vertical; padding: var(--ibx-s2);
 .ibx-awaynote > .ibx-icon { color: var(--ibx-warning); }
 .ibx-awaynote > span:first-of-type { flex: 1; min-width: 8rem; }
 .ibx-awaynote__acts { display: flex; gap: var(--ibx-s2); }
+/* Common out of office (1.187.0): mailboxes to pick, message as it will be read */
+.ibx-capick { margin: 0 0 var(--ibx-s4); padding: 0; border: 0; min-width: 0; }
+.ibx-capick legend { padding: 0; font-weight: 600; }
+.ibx-capick legend .ibx-linkbtn { margin-left: var(--ibx-s2); font-weight: 400; }
+.ibx-capick ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); gap: 0 var(--ibx-s4); margin: var(--ibx-s1) 0 0; padding: 0; list-style: none; }
+.ibx-capick__box { align-items: flex-start; padding: var(--ibx-s1) 0; overflow-wrap: anywhere; }
+.ibx-capick__box input { flex: none; margin-top: 0.2rem; }
+.ibx-capick__box.is-disabled { color: var(--ibx-text-muted); cursor: default; }
+.ibx-capick__why { display: block; font-size: var(--ibx-fs-sm); color: var(--ibx-text-muted); }
+.ibx-capick__why .ibx-icon { width: 1rem; height: 1rem; vertical-align: text-bottom; }
+.ibx-camail { margin: var(--ibx-s3) 0; padding: var(--ibx-s3); background: var(--ibx-bg-pane); border: 1px solid var(--ibx-border); border-radius: var(--ibx-radius); }
+.ibx-camail__text { max-height: 16rem; margin-top: var(--ibx-s2); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .ibx-capick__box { min-height: 2.75rem; } }
 @media (max-width: 39.9375rem) {
 	.ibx-rule { grid-template-columns: auto minmax(0, 1fr) auto; }
 	.ibx-rule__grip, .ibx-rule__num { display: none; }

@@ -253,6 +253,8 @@ function inboxAppContextVars(User $user)
 		// Blocked senders (1.85.0): the right to block a known sender or a domain; the list turned on or off
 		'INBOX_RIGHT_BLOCKED_SENDER' => (bool) $user->hasRight('inbox', 'blockedsender', 'write'),
 		'INBOX_BLOCKED_SENDERS' => (bool) getDolGlobalInt('INBOX_BLOCKED_SENDERS', 1),
+		// Common out of office (1.187.0)
+		'INBOX_RIGHT_COMMON_AWAY' => (bool) $user->hasRight('inbox', 'commonaway', 'write'),
 		// Update not finished (module not activated again since): told to the administrators only, the page of the
 		// modules of Dolibarr to the administrators of Dolibarr only
 		'INBOX_UPDATE_PENDING' => $updatePending ? $updatePending['from'].' '.$updatePending['to'] : '',

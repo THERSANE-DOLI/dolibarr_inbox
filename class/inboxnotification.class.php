@@ -36,7 +36,7 @@ class InboxNotification
 	const MERGE_DELAY = 60;
 
 	/** Types of inbox, listed in Settings > Notifications; the types of other modules follow the defaults */
-	const TYPES = array('assign', 'send_failed', 'bounce', 'box_error', 'rule_redirect', 'access_self', 'consumer_grant');
+	const TYPES = array('assign', 'send_failed', 'bounce', 'box_error', 'rule_redirect', 'access_self', 'consumer_grant', 'common_away');
 
 	/** A notification still unread after this time (s) goes in the summary by mail */
 	const MAIL_AFTER = 900;
@@ -615,6 +615,9 @@ class InboxNotification
 		}
 		if ($n['type'] === 'consumer_grant') {
 			return $langs->transnoentities('InboxNotifConsumerGrant', $n['actor'] ? $n['actor']['name'] : '', (string) ($n['detail'] ?? ''));
+		}
+		if ($n['type'] === 'common_away') {
+			return $langs->transnoentities('InboxNotifCommonAway', $n['actor'] ? $n['actor']['name'] : '');
 		}
 		if ($n['type'] === 'rule_redirect') {
 			return $langs->transnoentities('InboxNotifRuleRedirect', $n['actor'] ? $n['actor']['name'] : '');

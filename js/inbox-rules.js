@@ -504,6 +504,8 @@
 				: (today > st.away.to ? '<span class="ibx-status">' + th('InboxAwayOver', fmt(st.away.to)) + '</span>' : '<span class="ibx-status ibx-status--ok">' + th('InboxAwayActive', fmt(st.away.to)) + '</span>'));
 		const dated = (st.extensions || []).includes('date');
 		box.innerHTML = '<p class="ibx-section__help">' + th('InboxAwayHelp') + '</p>' + rulesNotice(st)
+			// Common out of office (1.187.0): beside the one of the mailbox, which answers first
+			+ I.commonAway.boxPart(st)
 			+ '<div class="ibx-form">'
 			+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxAway') + '</span><div class="ibx-inline" style="gap:var(--ibx-s3);flex-wrap:wrap"><button type="button" class="ibx-switch ibx-js-awayon" role="switch" aria-checked="' + !!st.away.on + '" aria-label="' + th('InboxAway') + '"' + (ro ? ' aria-disabled="true"' : '') + '></button>' + status + '</div></div>'
 			+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxAwayPeriod') + '</span><div><div class="ibx-dates"><label>' + th('InboxAwayFrom') + ' <input class="ibx-field" style="width:auto" type="date" id="awayFrom" value="' + esc(a.from) + '"></label>'
@@ -518,6 +520,7 @@
 			+ '<div class="ibx-formrow__help">' + th('InboxAwayNever') + '</div></div></div>'
 			+ '</div>' + (ro ? '' : '<div class="ibx-formfoot"><span class="ibx-formfoot__spacer"></span><button type="button" class="ibx-btn ibx-btn--primary ibx-js-awaysave">' + th('InboxSave') + '</button></div>');
 		bindRulesNotice(box, account, st, () => tabAway(box, account));
+		I.commonAway.bindBoxPart(box, account, () => tabAway(box, account));
 		if (ro) {
 			return;
 		}

@@ -17,6 +17,7 @@
 - [Delivery reports of a mail written in our name, attached mails](spoofed-reports.md): where the mail of a report came from, attached mails never proven
 - [Public and shared domains](shared-domains.md)
 - [Blocked senders and anti-spam](anti-spam.md): blocked senders, Sieve, Rspamd beside Dolibarr
+- [Common out of office](common-out-of-office.md): one automatic answer for several mailboxes
 - [New customer from a mail](new-customer.md)
 - [Modules subscribed to the mailboxes](module-subscriptions.md): which module may react to the mails of which mailbox
 - [Emails removed by another software](gone-mails.md): what leaves the list, links kept, forgotten after a delay

@@ -144,6 +144,9 @@ switch ($action) {
 				$aways[(int) $r->rowid] = array('from' => substr((string) $r->away_from, 0, 10), 'to' => substr((string) $r->away_to, 0, 10));
 			}
 		}
+		// Common out of office (1.187.0): what the servers of these mailboxes hold, one line in the banner for all of them
+		dol_include_once('/inbox/class/inboxcommonaway.class.php');
+		$commonAways = (new InboxCommonAway($db))->banner(array_keys($accounts));
 		// Mails followed of each mailbox (out of the trash and the junk, as the view « Followed »): the entry « Followed »
 		// of the mailbox in the tree, shown only when there is one
 		$flagged = array();
@@ -181,6 +184,7 @@ switch ($action) {
 					'folders' => is_array($liveTree) ? $liveTree : array(),
 					'fulltext' => '',
 					'away' => $aways[(int) $account->id] ?? null,
+					'common_away' => $commonAways[(int) $account->id] ?? array(),
 					'marks' => (object) array(),
 					'tags' => $tagsOf['tags'],
 					'tags_off' => $tagsOf['off'],
@@ -217,6 +221,7 @@ switch ($action) {
 				'folders' => $folderTree,
 				'fulltext' => isset($ftStates[(int) $account->id]) ? (string) $ftStates[(int) $account->id]->state : '',
 				'away' => $aways[(int) $account->id] ?? null,
+				'common_away' => $commonAways[(int) $account->id] ?? array(),
 				'marks' => (object) $marks,
 				'flagged' => $flagged[(int) $account->id] ?? 0,
 				// Active tags: keyword => label, color, border and colour of the rows; keywords of the inactive ones, hidden

@@ -128,7 +128,7 @@
 					pointSection(main, a.dataset.goto);
 				});
 			}
-			const pages = { accounts: renderAccounts, import: renderImport, general: renderGeneral, security: renderSecurity, antispam: renderAntispam, domains: renderDomains, server: renderServer, sources: renderSources, trusted: renderTrusted, me: renderMe, notifications: renderNotifications };
+			const pages = { accounts: renderAccounts, import: renderImport, general: renderGeneral, security: renderSecurity, antispam: renderAntispam, domains: renderDomains, server: renderServer, sources: renderSources, trusted: renderTrusted, commonaway: (m, p) => I.commonAway.render(m, p), me: renderMe, notifications: renderNotifications };
 			const fn = pages[page];
 			if (!fn) {
 				if (page) {
@@ -185,6 +185,7 @@
 			+ (page === id && PAGE_SECTIONS[id] ? '<div class="ibx-navsub">' + sectionLinks(id, PAGE_SECTIONS[id], 'ibx-navlink ibx-navlink--sub') + '</div>' : '');
 		nav.innerHTML = '<div class="ibx-settings__navtitle">' + th('InboxSettings') + '</div>'
 			+ link('accounts', 'inbox', 'InboxNavAccounts')
+			+ (rights().common_away ? link('commonaway', 'agenda', 'InboxNavCommonAway') : '')
 			+ (isAdmin() ? link('import', 'download', 'InboxNavImport') : '')
 			+ (isAdmin() ? link('general', 'settings', 'InboxNavGeneral') : '')
 			+ (isAdmin() ? link('security', 'lock', 'InboxNavSecurity') : '')
@@ -1091,7 +1092,7 @@
 	}
 
 	// ----- Tab Journal: who moved, archived, removed, tagged the mails; managers of the mailbox only -----
-	const JOURNAL_ACTIONS = ['move', 'archive', 'delete', 'destroy', 'junk', 'notjunk', 'tag', 'assign', 'unassign', 'folder_create', 'folder_rename', 'folder_move', 'folder_delete', 'folder_destroy', 'empty', 'thread_ignore', 'thread_unignore', 'unsubscribe', 'import', 'export', 'attach', 'send', 'redirect', 'invite_reply', 'receipt', 'rules', 'away', 'resoc', 'thread_split', 'thread_join', 'rescue', 'consumer_read', 'consumer_seen', 'consumer_link', 'consumer_draft'];
+	const JOURNAL_ACTIONS = ['move', 'archive', 'delete', 'destroy', 'junk', 'notjunk', 'tag', 'assign', 'unassign', 'folder_create', 'folder_rename', 'folder_move', 'folder_delete', 'folder_destroy', 'empty', 'thread_ignore', 'thread_unignore', 'unsubscribe', 'import', 'export', 'attach', 'send', 'redirect', 'invite_reply', 'receipt', 'rules', 'away', 'common_away', 'resoc', 'thread_split', 'thread_join', 'rescue', 'consumer_read', 'consumer_seen', 'consumer_link', 'consumer_draft'];
 	async function tabJournal(box, account) {
 		// Author: a user (id), or a module subscribed (1.146.0, « c:code »)
 		const f = { user: 0, consumer: '', system: 0, what: '', from: '', to: '', q: '' };
@@ -6435,7 +6436,7 @@
 		const chan = (type, c) => (channels[type] && channels[type][c] !== undefined ? +channels[type][c] === 1 : c === 'b');
 		const sw = (attrs, on, label) => '<button type="button" class="ibx-switch" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '" ' + attrs + '></button>';
 		const newMail = m => (m.params.new_mail_notify === 'auto' ? !!m.personal : m.params.new_mail_notify === '1');
-		const types = ['assign', 'send_failed', 'bounce', 'box_error', 'rule_redirect', 'access_self', 'consumer_grant'];
+		const types = ['assign', 'send_failed', 'bounce', 'box_error', 'rule_redirect', 'access_self', 'consumer_grant', 'common_away'];
 		let html = '<div class="ibx-page"><div class="ibx-page__head"><h1 class="ibx-page__title">' + th('InboxNavNotifications') + '</h1></div>'
 			+ '<section class="ibx-section"><h2 class="ibx-section__title">' + th('InboxSectionBrowserNotif') + '</h2><div class="ibx-js-browser"></div></section>'
 			+ '<section class="ibx-section"><h2 class="ibx-section__title">' + th('InboxSectionNotifTypes') + '</h2><p class="ibx-section__help">' + th('InboxNotifTypesHelp') + '</p>'
