@@ -594,6 +594,9 @@ class InboxSyncTest extends InboxTestCase
 		$this->needDovecot();
 		$a = $this->box(true, array('status' => InboxAccount::STATUS_ACTIVE));
 		$p = $this->other();
+		// Mails left unread there by other tests
+		$p->selectFolder('INBOX.Junk');
+		$left = count((array) $p->search(array('UNSEEN', 'UNDELETED'), true));
 		foreach (array('old' => 60, 'new' => 1) as $k => $days) {
 			$raw = "Message-ID: <sync-junk-".$k."@inbox-test.invalid>\r\nFrom: Spam <spam@example.invalid>\r\nTo: ".self::BOX."\r\nSubject: Junk ".$k."\r\nDate: ".date('r', dol_now() - $days * 86400)."\r\n\r\nCorps\r\n";
 			$p->appendMessage('INBOX.Junk', $raw, null, date('d-M-Y H:i:s O', dol_now() - $days * 86400));
@@ -608,7 +611,7 @@ class InboxSyncTest extends InboxTestCase
 		$c = json_decode((string) $f->sync_cursor, true);
 		$this->assertSame(1, (int) ($c['all'] ?? 0), 'cursor of a folder indexed in full');
 		$this->assertSame(1, (int) $c['low'], 'comparison over the whole folder');
-		$this->assertSame(2, (int) $f->unread, 'the badge counts what the list shows');
+		$this->assertSame($left + 2, (int) $f->unread, 'the badge counts what the list shows');
 
 		// Cursor of before 1.138.1: the old spam was out of the 30 days
 		unset($c['all']);

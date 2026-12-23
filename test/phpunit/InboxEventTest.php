@@ -424,6 +424,8 @@ class InboxEventTest extends InboxTestCase
 		$alice = $this->user('alice');
 		$bob = $this->user('bob');
 		$notify = new InboxNotification($this->db);
+		// Start from an event just written: the numbers skipped by another test (MAX_SCAN) would ask to read all again
+		(new InboxEvent($this->db))->emitUsers(array($bob->id), 'notif');
 		$start = $this->cursor();
 		$this->assertGreaterThan(0, $notify->add($alice->id, 'assign', array('mailref' => 777001, 'actor' => $bob->id, 'payload' => array('subject' => 'Secret subject'))));
 		$ra = InboxEvent::since($this->db, $conf->entity, $alice->id, array(), $start);
