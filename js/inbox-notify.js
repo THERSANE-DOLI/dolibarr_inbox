@@ -441,6 +441,11 @@
 		if (n.type === 'common_away') {
 			return t('InboxNotifCommonAway', who);
 		}
+		if (n.type === 'away_holiday') {
+			const d = (n.detail || '').split(' ');
+			const day = v => (v ? new Date(v + 'T12:00:00').toLocaleDateString(I.locale(), { day: 'numeric', month: 'long' }) : '');
+			return t(d[0] === 'stale' ? 'InboxNotifAwayStale' : 'InboxNotifAwayMissing', day(d[1]), day(d[2]));
+		}
 		if (n.type === 'rule_redirect') {
 			return t('InboxNotifRuleRedirect', who);
 		}

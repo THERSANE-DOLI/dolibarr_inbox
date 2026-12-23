@@ -96,6 +96,12 @@ abstract class InboxTestCase extends TestCase
 				." OR fk_account IN (SELECT rowid FROM ".$p."inbox_account WHERE email LIKE '%@inbox-test.invalid')");
 			$db->query("DELETE FROM ".$p."inbox_common_away WHERE label LIKE 'ZzAway%'");
 		}
+		// Leaves of the test users (1.189.0)
+		if ($db->DDLDescTable($p.'inbox_away_holiday')) {
+			$users = "SELECT rowid FROM ".$p."user WHERE login LIKE 'inboxtest_%'";
+			$db->query("DELETE FROM ".$p."inbox_away_holiday WHERE fk_user IN (".$users.") OR fk_account IN (SELECT rowid FROM ".$p."inbox_account WHERE email LIKE '%@inbox-test.invalid')");
+			$db->query("DELETE FROM ".$p."holiday WHERE ref LIKE 'ZzH%' AND fk_user IN (".$users.")");
+		}
 		// Protected mailboxes (1.89.0): copies of the test mailboxes, devices of the test users and of the tests
 		if ($db->DDLDescTable($p.'inbox_account_key')) {
 			foreach (is_array($rows) ? $rows : array() as $r) {

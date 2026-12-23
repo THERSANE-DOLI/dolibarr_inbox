@@ -2463,6 +2463,7 @@ textarea.ibx-field { min-height: 8rem; resize: vertical; padding: var(--ibx-s2);
 .ibx-capick__why { display: block; font-size: var(--ibx-fs-sm); color: var(--ibx-text-muted); }
 .ibx-capick__why .ibx-icon { width: 1rem; height: 1rem; vertical-align: text-bottom; }
 @media (max-width: 39.9375rem) { .ibx-cahead { flex-wrap: wrap; } .ibx-cahead .ibx-page__title { flex: 1 0 100%; } }
+.ibx-holiday__acts { display: flex; flex-wrap: wrap; gap: var(--ibx-s2); margin-top: var(--ibx-s2); }
 .ibx-calang + .ibx-calang { margin-top: var(--ibx-s4); }
 .ibx-calang__head { display: none; align-items: center; flex-wrap: wrap; gap: var(--ibx-s2); margin-bottom: var(--ibx-s1); }
 .is-several .ibx-calang__head { display: flex; }

@@ -676,6 +676,7 @@ class InboxCommonAway
 				$this->log($user, $a, $label.', off');
 			}
 			$this->notifyOwners($user, (int) $id, $label, $ids);
+			$this->holidays(array_merge($ids, $removed));
 		}
 
 		return (int) $id;
@@ -727,6 +728,7 @@ class InboxCommonAway
 			$this->log($user, (int) $r->fk_account, $away['label'].', off');
 		}
 		$this->setPending($ids);
+		$this->holidays($ids);
 
 		return 1;
 	}
@@ -790,8 +792,21 @@ class InboxCommonAway
 		}
 		$this->setPending(array((int) $account->id));
 		$this->log($user, (int) $account->id, $away['label'].($out ? ', out' : ', in'));
+		$this->holidays(array((int) $account->id));
 
 		return 1;
+	}
+
+	/**
+	 * The approved leaves these mailboxes answer now leave the bell of their owner (1.189.0)
+	 *
+	 * @param int[] $accountIds Mailboxes
+	 * @return void
+	 */
+	protected function holidays(array $accountIds)
+	{
+		require_once __DIR__.'/inboxawayholiday.class.php';
+		(new InboxAwayHoliday($this->db))->checkAccounts($accountIds);
 	}
 
 	/**

@@ -36,7 +36,7 @@ class InboxNotification
 	const MERGE_DELAY = 60;
 
 	/** Types of inbox, listed in Settings > Notifications; the types of other modules follow the defaults */
-	const TYPES = array('assign', 'send_failed', 'bounce', 'box_error', 'rule_redirect', 'access_self', 'consumer_grant', 'common_away');
+	const TYPES = array('assign', 'send_failed', 'bounce', 'box_error', 'rule_redirect', 'access_self', 'consumer_grant', 'common_away', 'away_holiday');
 
 	/** A notification still unread after this time (s) goes in the summary by mail */
 	const MAIL_AFTER = 900;
@@ -69,7 +69,7 @@ class InboxNotification
 	 *
 	 * @param int                 $fkUser  User told
 	 * @param string              $type    assign, box_error... or the type of another module (a-z, 0-9, _)
-	 * @param array<string,mixed> $options mailref (int), account (int), actor (int, user who did it), payload (array: subject, label...), url (internal address of inbox, '#/...')
+	 * @param array<string,mixed> $options mailref (int), account (int), actor (int, user who did it), payload (array: subject, label...), url (internal address of inbox, '#/...'), merge (false: never merged with the same one made a moment ago)
 	 * @return int Id of the line, < 0 if KO
 	 */
 	public function add($fkUser, $type, array $options = array())
@@ -95,7 +95,7 @@ class InboxNotification
 		$same = " WHERE entity = ".((int) $conf->entity)." AND fk_user = ".((int) $fkUser)." AND type = '".$this->db->escape($type)."'"
 			." AND ".($mailref ? "fk_mailref = ".$mailref : "fk_mailref IS NULL")." AND ".($actor ? "fk_user_actor = ".$actor : "fk_user_actor IS NULL")
 			." AND date_creation > '".$this->db->idate($now - self::MERGE_DELAY)."'";
-		$old = $this->db->getRow("SELECT rowid FROM ".$p."inbox_notification".$same." ORDER BY rowid DESC");
+		$old = ($options['merge'] ?? true) ? $this->db->getRow("SELECT rowid FROM ".$p."inbox_notification".$same." ORDER BY rowid DESC") : null;
 		if (is_object($old)) {
 			$this->db->query("UPDATE ".$p."inbox_notification SET date_creation = '".$this->db->idate($now)."', date_read = NULL, payload = '".$this->db->escape((string) $payload)."' WHERE rowid = ".((int) $old->rowid));
 			$this->ring($fkUser);
@@ -148,6 +148,21 @@ class InboxNotification
 			." AND date_read IS NULL AND date_creation > '".$this->db->idate(dol_now() - self::MERGE_DELAY)."'");
 		if ($this->db->affected_rows(true) > 0) {
 			// The counter of his bell goes down at once too
+			$this->ring($fkUser);
+		}
+	}
+
+	/**
+	 * Remove a notification that no longer tells anything (what it asked is done, or a newer one takes its place)
+	 *
+	 * @param int $fkUser User told
+	 * @param int $id     Line
+	 * @return void
+	 */
+	public function remove($fkUser, $id)
+	{
+		$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_notification WHERE rowid = ".((int) $id)." AND fk_user = ".((int) $fkUser));
+		if ($this->db->affected_rows(true) > 0) {
 			$this->ring($fkUser);
 		}
 	}
@@ -618,6 +633,14 @@ class InboxNotification
 		}
 		if ($n['type'] === 'common_away') {
 			return $langs->transnoentities('InboxNotifCommonAway', $n['actor'] ? $n['actor']['name'] : '');
+		}
+		if ($n['type'] === 'away_holiday') {
+			$d = explode(' ', (string) ($n['detail'] ?? '')) + array('', '', '');
+			$day = function ($v) use ($langs) {
+				return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? dol_print_date((int) strtotime($v.' 12:00:00 UTC'), 'day', 'gmt', $langs) : '';
+			};
+
+			return $langs->transnoentities($d[0] === 'stale' ? 'InboxNotifAwayStale' : 'InboxNotifAwayMissing', $day($d[1]), $day($d[2]));
 		}
 		if ($n['type'] === 'rule_redirect') {
 			return $langs->transnoentities('InboxNotifRuleRedirect', $n['actor'] ? $n['actor']['name'] : '');

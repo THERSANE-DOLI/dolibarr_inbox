@@ -481,6 +481,24 @@
 		askPreview();
 	}
 
+	/**
+	 * Approved leaves of the owner without answer, or an answer left after a leave cancelled (1.189.0). Given by the
+	 * server to the owner of the mailbox only
+	 */
+	function holidayPart(st) {
+		const day = d => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' });
+		return (st.holidays || []).filter(x => !x.skip).map(x => {
+			const stale = x.kind === 'stale';
+			const btn = (what, key, cls) => I.html`<button type="button" class="ibx-btn ibx-btn--sm${cls}" data-holiday="${x.holiday}" data-kind="${x.kind}" data-do="${what}">${t(key)}</button>`;
+			return I.html`<div class="ibx-notice ibx-notice--warning">${I.raw(ic('agenda'))}<div class="ibx-notice__text">
+				<b>${t(stale ? 'InboxHolidayStaleTitle' : 'InboxHolidayTitle', day(x.from), day(x.to))}</b>
+				<div>${stale ? t('InboxHolidayStaleText', day(x.first), day(x.last)) : (x.first === x.last ? t('InboxHolidayMissingDay', day(x.first)) : t('InboxHolidayMissing', day(x.first), day(x.last)))}</div>
+				${x.replaces && I.html`<div class="ibx-muted">${t('InboxHolidayReplaces', day(x.replaces.from), day(x.replaces.to))}</div>`}
+				<div class="ibx-holiday__acts">${stale ? btn('off', 'InboxHolidayTurnOff', ' ibx-btn--primary') : btn('prepare', 'InboxHolidayPrepare', ' ibx-btn--primary')}
+				${btn('skip', stale ? 'InboxHolidayKeep' : 'InboxHolidaySkip', '')}</div></div></div>`;
+		}).join('');
+	}
+
 	async function tabAway(box, account) {
 		const st = await loadRules(box, account, tabAway);
 		if (!st) {
@@ -504,6 +522,7 @@
 				: (today > st.away.to ? '<span class="ibx-status">' + th('InboxAwayOver', fmt(st.away.to)) + '</span>' : '<span class="ibx-status ibx-status--ok">' + th('InboxAwayActive', fmt(st.away.to)) + '</span>'));
 		const dated = (st.extensions || []).includes('date');
 		box.innerHTML = '<p class="ibx-section__help">' + th('InboxAwayHelp') + '</p>' + rulesNotice(st)
+			+ (st.state === 'edited' ? '' : holidayPart(st))
 			// Common out of office (1.187.0): beside the one of the mailbox, which answers first
 			+ I.commonAway.boxPart(st)
 			+ '<div class="ibx-form">'
@@ -546,8 +565,46 @@
 				tabAway(box, account);
 			}
 		};
+		// Prepared from a leave: the main button turns it on, never done alone
+		let prepared = false;
 		$('.ibx-js-awayon', box).addEventListener('click', () => save(!st.away.on));
-		$('.ibx-js-awaysave', box).addEventListener('click', () => save(!!st.away.on));
+		$('.ibx-js-awaysave', box).addEventListener('click', () => save(prepared || !!st.away.on));
+		const skip = async (x, on) => {
+			await post('rules', 'holiday', { id: account.id, holiday: x.holiday, kind: x.kind, skip: on ? 1 : 0 });
+			if (box.isConnected) {
+				tabAway(box, account);
+			}
+		};
+		$$('[data-holiday]', box).forEach(b => b.addEventListener('click', async () => {
+			const x = st.holidays.find(h => h.holiday === +b.dataset.holiday && h.kind === b.dataset.kind);
+			if (b.dataset.do === 'off') {
+				save(false);
+			} else if (b.dataset.do === 'prepare') {
+				prepared = true;
+				$('#awayFrom', box).value = x.need[0];
+				$('#awayTo', box).value = x.need[1];
+				const text = $('#awayText', box);
+				const old = !!text.value.trim();
+				if (!old) {
+					const long = d => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+					text.value = t('InboxHolidayHello') + '\n\n' + t(x.need[0] === x.need[1] ? 'InboxHolidayMessageDay' : 'InboxHolidayMessage', long(x.need[0]), long(x.need[1]));
+				}
+				$('.ibx-js-awaysave', box).textContent = t('InboxHolidaySaveOn');
+				// A text of the last time often holds its dates
+				toast(t(old ? 'InboxHolidayPreparedOld' : 'InboxHolidayPrepared'));
+				text.scrollIntoView({ block: 'center' });
+				text.focus({ preventScroll: true });
+			} else {
+				b.disabled = true;
+				try {
+					await skip(x, true);
+					toast(t('InboxHolidaySkipped'), { action: t('InboxUndo'), onAction: () => skip(x, false).catch(err => toast(err.message, { error: true })) });
+				} catch (err) {
+					b.disabled = false;
+					toast(err.message, { error: true });
+				}
+			}
+		}));
 	}
 
 	// ---------- Mail space: rules over the mail, panel on the right ----------

@@ -1061,6 +1061,9 @@ class InboxRules
 		$this->db->query("UPDATE ".$p."inbox_account SET away_from = ".(!empty($away['on']) && $away['from'] !== '' ? "'".$this->db->escape($away['from'])."'" : 'NULL').","
 			." away_to = ".(!empty($away['on']) && $away['to'] !== '' ? "'".$this->db->escape($away['to'])."'" : 'NULL')." WHERE rowid = ".((int) $account->id));
 		$summary = $what === 'away' ? (!empty($away['on']) ? $away['from'].' > '.$away['to'] : 'off') : count($rules).' rule(s)';
+		// An approved leave answered now leaves the bell of the owner (1.189.0)
+		require_once __DIR__.'/inboxawayholiday.class.php';
+		(new InboxAwayHoliday($this->db))->checkAccounts(array((int) $account->id));
 		InboxActionLog::add($this->db, $user, (int) $account->id, $what === 'away' ? 'away' : 'rules', array((object) array('message_id' => '', 'subject' => '')), '', '', 0, $summary);
 		// A redirection to an address outside the mailboxes: the administrators of inbox are told (risk of leak)
 		$old = array();

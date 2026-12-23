@@ -89,6 +89,17 @@ class InterfaceInboxTriggers extends DolibarrTriggers
 			}
 			return 0;
 		}
+		// A leave approved, moved, cancelled or removed (1.189.0): compared with the out of office of the mailbox of its
+		// user. An error here never stops the leave
+		if (strpos($action, 'HOLIDAY_') === 0 && !empty($object->fk_user)) {
+			try {
+				dol_include_once('/inbox/class/inboxawayholiday.class.php');
+				(new InboxAwayHoliday($this->db))->checkUser((int) $object->fk_user);
+			} catch (Throwable $e) {
+				dol_syslog(__METHOD__.' '.get_class($e).' '.$e->getMessage(), LOG_WARNING);
+			}
+			return 0;
+		}
 		// A piece created from a mail (« Create ▾ », 1.14.0): linked to it, the .eml in its documents when asked
 		if (substr($action, -7) === '_CREATE' && !empty($_SESSION['inbox_create_intents'])) {
 			dol_include_once('/inbox/class/inboxcreate.class.php');
@@ -163,6 +174,9 @@ class InterfaceInboxTriggers extends DolibarrTriggers
 		if ($column === 'fk_user' && !$this->db->query("DELETE FROM ".$p."inbox_view_share WHERE fk_view IN (SELECT rowid FROM ".$p."inbox_view WHERE fk_user = ".((int) $id).")")) {
 			$this->error = $this->db->lasterror();
 			return -1;
+		}
+		if ($column === 'fk_user' && $this->db->DDLDescTable($p.'inbox_away_holiday')) {
+			$this->db->query("DELETE FROM ".$p."inbox_away_holiday WHERE fk_user = ".((int) $id));
 		}
 		$tables = $column === 'fk_user' ? array('inbox_userparam', 'inbox_account_access', 'inbox_image_allow', 'inbox_mail_assign', 'inbox_notification', 'inbox_thread_mark', 'inbox_view_share', 'inbox_view')
 			: array('inbox_account_access', 'inbox_view_share');

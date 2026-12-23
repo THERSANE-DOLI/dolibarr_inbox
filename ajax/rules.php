@@ -24,6 +24,7 @@
 require __DIR__.'/inbox_ajax.inc.php';
 dol_include_once('/inbox/class/inboxrules.class.php');
 dol_include_once('/inbox/class/inboxcommonaway.class.php');
+dol_include_once('/inbox/class/inboxawayholiday.class.php');
 
 $action = (string) inboxAjaxParam('action', 'aZ09');
 inboxAjaxStart(!in_array($action, array('get', 'script'), true));
@@ -61,8 +62,9 @@ function inboxRulesFail(InboxRules $rules)
  */
 function inboxRulesState(InboxRules $rules, InboxAccount $account, array $state)
 {
-	global $db;
+	global $db, $user;
 
+	$state['holidays'] = (new InboxAwayHoliday($db))->forOwner($user, $account);
 	$state['common'] = (new InboxCommonAway($db))->forAccount((int) $account->id);
 	$state['folders'] = $rules->foldersOf($account);
 	$state['tags'] = $rules->tagsOf($account);
@@ -129,6 +131,15 @@ switch ($action) {
 			inboxRulesFail($rules);
 		}
 		inboxAjaxReply(inboxRulesState($rules, $account, $res));
+		// no break
+
+	case 'holiday':
+		// « Not needed for this leave », or told again (undo): the owner of the mailbox only (1.189.0)
+		$holidays = new InboxAwayHoliday($db);
+		if (!$holidays->skip($user, $account, (int) inboxAjaxParam('holiday', 'int'), (string) inboxAjaxParam('kind', 'aZ09'), (int) inboxAjaxParam('skip', 'int') === 1)) {
+			inboxAjaxNotFound();
+		}
+		inboxAjaxReply(array('holidays' => $holidays->forOwner($user, $account)));
 		// no break
 
 	case 'undo':

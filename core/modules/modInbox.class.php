@@ -51,7 +51,7 @@ class modInbox extends DolibarrModules
 		$this->descriptionlong = "ModuleInboxDescLong";
 		$this->editor_name = 'THERSANE';
 		$this->editor_url = 'https://www.thersane.fr';
-		$this->version = '1.188.0';
+		$this->version = '1.189.0';
 		// Last version published (Setup > Modules > Check the last version): the site of inbox answers the version
 		// of the latest GitHub release as plain text, kept 10 minutes; no download counted, nothing stored
 		$this->url_last_version = 'https://inbox.techsane.fr/api/download.php?version';
@@ -218,6 +218,24 @@ class modInbox extends DolibarrModules
 			'status' => 1,
 			'test' => 'isModEnabled("inbox")',
 			'priority' => 45,
+		);
+
+		// Approved leaves without out of office (1.189.0): their reminders, early in the morning (nothing done while the
+		// module Leave requests is disabled)
+		$this->cronjobs[] = array(
+			'label' => 'InboxCronAwayHoliday:inbox@inbox',
+			'jobtype' => 'method',
+			'class' => '/inbox/class/inboxawayholiday.class.php',
+			'objectname' => 'InboxAwayHoliday',
+			'method' => 'cronRun',
+			'parameters' => '',
+			'comment' => 'InboxCronAwayHolidayComment',
+			'frequency' => 1,
+			'unitfrequency' => 86400,
+			'datestart' => strtotime('tomorrow 05:00'),
+			'status' => 1,
+			'test' => 'isModEnabled("inbox")',
+			'priority' => 70,
 		);
 
 		$this->rights = array();

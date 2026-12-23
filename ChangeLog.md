@@ -1,5 +1,11 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: the bell reminds of an approved leave without out of office :   1.189.0
+  - module Leave requests: the owner of a personal mailbox is told of the working days that neither his out of office
+    nor a common one answers, 3 times at most, and of an answer left after a leave cancelled or moved.
+  - « Prepare the answer » fills in the dates and a message, never turned on alone; « Not needed » stops it.
+  - told to the owner only. To activate again: table, scheduled job.
+
 - NEW: common out of office: protected mailboxes, several languages, duplicate :   1.188.0
   - a protected mailbox gets the answer, or loses it, when one of its managers has it unlocked in Inbox; until then the
     screen says it. The rules written on one protected with its content keep its real trash folder.

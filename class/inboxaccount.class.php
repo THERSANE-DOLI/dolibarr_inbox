@@ -541,6 +541,9 @@ class InboxAccount extends CommonObject
 			$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_consumer_event WHERE fk_account = ".((int) $this->id));
 		}
 		// Common out of office (1.187.0): same
+		if ($this->db->DDLDescTable($this->db->prefix().'inbox_away_holiday')) {
+			$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_away_holiday WHERE fk_account = ".((int) $this->id));
+		}
 		if ($this->db->DDLDescTable($this->db->prefix().'inbox_common_away_account')) {
 			$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_common_away_account WHERE fk_account = ".((int) $this->id));
 		}

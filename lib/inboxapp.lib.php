@@ -255,6 +255,8 @@ function inboxAppContextVars(User $user)
 		'INBOX_BLOCKED_SENDERS' => (bool) getDolGlobalInt('INBOX_BLOCKED_SENDERS', 1),
 		// Common out of office (1.187.0)
 		'INBOX_RIGHT_COMMON_AWAY' => (bool) $user->hasRight('inbox', 'commonaway', 'write'),
+		// Approved leaves compared with the out of office (1.189.0): the type of notification is listed
+		'INBOX_HOLIDAY' => (bool) isModEnabled('holiday'),
 		// Update not finished (module not activated again since): told to the administrators only, the page of the
 		// modules of Dolibarr to the administrators of Dolibarr only
 		'INBOX_UPDATE_PENDING' => $updatePending ? $updatePending['from'].' '.$updatePending['to'] : '',
