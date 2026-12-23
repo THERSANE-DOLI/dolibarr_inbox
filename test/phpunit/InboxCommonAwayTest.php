@@ -45,6 +45,7 @@ class InboxCommonAwayTest extends InboxImapTestCase
 	protected function tearDown(): void
 	{
 		if ($this->sieveBox) {
+			$this->db->query("UPDATE ".$this->db->prefix()."inbox_account SET protected = 0 WHERE rowid = ".((int) $this->sieveBox->id));
 			$this->sieve(function ($s) {
 				$s->setActive('');
 				foreach ((array) $s->listScripts() as $x) {
@@ -181,10 +182,111 @@ class InboxCommonAwayTest extends InboxImapTestCase
 		$this->db->query("UPDATE ".$p."inbox_account SET sieve_port = 14190, server_info = '".$this->db->escape(json_encode(array('sieve' => array('extensions' => array('vacation'))))) ."' WHERE rowid = ".((int) $a->id));
 		$this->assertSame('nodate', $this->rowOf($c, $id, $a->id)['blocked']);
 		$this->db->query("UPDATE ".$p."inbox_account SET protected = 1 WHERE rowid = ".((int) $a->id));
-		$this->assertSame('protected', $this->rowOf($c, $id, $a->id)['blocked']);
+		$this->assertSame('nodate', $this->rowOf($c, $id, $a->id)['blocked'], 'the protection hides no other obstacle');
+		$this->db->query("UPDATE ".$p."inbox_account SET server_info = NULL WHERE rowid = ".((int) $a->id));
+		$this->assertSame('', $this->rowOf($c, $id, $a->id)['blocked'], 'protected: written by one of its managers');
+		$this->assertTrue($this->rowOf($c, $id, $a->id)['protected']);
 
 		$this->assertSame(1, $c->turnOff($this->admin, $later));
 		$this->assertSame(1, $c->delete($later), 'no server holds it');
+	}
+
+	/**
+	 * Several languages in one answer (1.188.0)
+	 *
+	 * @return void
+	 */
+	public function testLanguages()
+	{
+		$en = array('lang' => 'en', 'text' => "Closed.\n");
+		$this->assertSame(" Fermé. ", InboxCommonAway::fullText('fr', ' Fermé. ', array()), 'one language: as typed, without its name');
+		$this->assertSame("Français\n\nFermé.\n\n----------\n\nEnglish\n\nClosed.", InboxCommonAway::fullText('fr', "Fermé.\n", array($en)));
+		$this->assertSame('Fermé.', InboxCommonAway::fullText('fr', 'Fermé.', array(array('lang' => 'en', 'text' => ' '))));
+
+		$a = $this->ready();
+		$ids = array((int) $a->id);
+		$c = new InboxCommonAway($this->db);
+		$id = $c->save($this->admin, 0, self::data('ZzAway', $ids, array('text' => 'Fermé.', 'lang' => 'fr')), true);
+		$this->assertGreaterThan(0, $id, $c->error);
+		$before = $c->forScript($a->id, $ids);
+		$this->assertSame('Fermé.', $before['items'][0]['text']);
+		$this->assertSame($id, $c->save($this->admin, $id, self::data('ZzAway', $ids, array('text' => 'Fermé.', 'lang' => 'fr', 'texts' => array($en, array('lang' => 'xx', 'text' => 'no')))), true), $c->error);
+		$after = $c->forScript($a->id, $ids);
+		$this->assertStringContainsString("English\n\nClosed.", $after['items'][0]['text']);
+		$this->assertNotSame($before['hash'], $after['hash'], 'to be written again');
+		$this->assertSame(array($en), $c->fetch($id)['texts'], 'unknown language dropped');
+		$this->assertSame('fr', $c->fetch($id)['lang']);
+		$this->assertSame($after['items'][0]['text'], $c->forAccount($a->id)[0]['full']);
+
+		$this->assertSame(-1, $c->save($this->admin, $id, self::data('ZzAway', $ids, array('lang' => 'en', 'texts' => array($en))), true), 'twice');
+		$this->assertStringContainsString('English', $c->error);
+		$this->assertSame(-1, $c->save($this->admin, $id, self::data('ZzAway', $ids, array('lang' => 'fr', 'texts' => array(array('lang' => 'de', 'text' => ' ')))), true), 'empty');
+		$this->assertStringContainsString('Deutsch', $c->error);
+		$this->assertSame(array($en), $c->fetch($id)['texts'], 'refused: nothing changed');
+	}
+
+	/**
+	 * Protected mailbox (1.188.0): never by the scheduled job, written and taken off in the session of a manager who
+	 * unlocked it, not by a colleague of a lower level. The folders come from the server when nothing is in the index
+	 *
+	 * @return void
+	 */
+	public function testProtected()
+	{
+		require_once __DIR__.'/../../class/inboxprotect.class.php';
+		$p = $this->db->prefix();
+		$a = $this->ready();
+		$this->sieveBox = $a;
+		$c = new InboxCommonAway($this->db);
+		$r = new InboxRules($this->db);
+		$access = new InboxAccess($this->db);
+		$reader = $this->user('reader');
+		$access->grant($this->admin, $a->id, $reader->id, 0, InboxAccess::LEVEL_SEND);
+		$access->grant($this->admin, $a->id, $this->admin->id, 0, InboxAccess::LEVEL_MANAGE);
+		InboxAccess::clearCache();
+		$rules = $r->cleanRules($a, array(array('name' => 'ZzDel', 'on' => 1, 'conds' => array(array('f' => 'from', 'op' => 'contains', 'v' => 'zz')), 'acts' => array(array('a' => 'delete')))));
+		$this->assertNotNull($r->save($this->admin, $a, $rules, InboxRules::defaultAway(), false), $r->errorCode.' '.$r->error);
+		$trash = function ($text) {
+			return preg_match('/# rule: ZzDel.*?(fileinto[^;]*;)/s', $text, $m) ? $m[1] : '';
+		};
+		$wantedTrash = $trash((string) $r->scriptText($a, 'inbox'));
+		$this->assertNotSame('', $wantedTrash);
+
+		foreach (array('password', 'content') as $level) {
+			InboxProtect::lockAll();
+			$this->db->query("UPDATE ".$p."inbox_account SET protected = 1, protect_level = '".$level."', imap_password = NULL WHERE rowid = ".((int) $a->id));
+			if ($level === 'content') {
+				$this->db->query("UPDATE ".$p."inbox_folder SET status = 0 WHERE fk_account = ".((int) $a->id));
+			}
+			$id = $c->save($this->admin, 0, self::data('ZzAway '.$level, array((int) $a->id)), true);
+			$this->assertGreaterThan(0, $id, $c->error);
+			$c->applyAll(microtime(true) + 30);
+			$this->assertSame('protected', $this->rowOf($c, $id, $a->id)['state']);
+			$this->assertSame(0, $c->applyAll(microtime(true) + 30, $this->admin), 'locked: nothing tried');
+
+			InboxProtect::unlock((int) $a->id, array('imap' => self::BOX_PASSWORD));
+			$this->assertSame(0, $c->applyAll(microtime(true) + 30, $reader), 'not a manager of the mailbox');
+			$c->apply($this->again($a), $reader);
+			$this->assertSame('protected', $this->rowOf($c, $id, $a->id)['state']);
+			$this->assertSame(1, $c->applyAll(microtime(true) + 30, $this->admin), 'at once, whatever the last try');
+			$this->assertSame('ok', $this->rowOf($c, $id, $a->id)['state'], $level.' '.$this->rowOf($c, $id, $a->id)['error']);
+			$text = (string) (new InboxRules($this->db))->scriptText($this->again($a), 'inbox');
+			$this->assertStringContainsString('inbox-common-'.$id, $text);
+			$this->assertSame($wantedTrash, $trash($text), $level.': the rule deletes in the same folder');
+			$this->assertSame(0, $c->applyAll(microtime(true) + 30, $this->admin), 'nothing more to do');
+
+			// Turned off while locked: answers still, said so, until a manager comes back
+			InboxProtect::lockAll();
+			$this->assertSame(1, $c->turnOff($this->admin, $id));
+			$c->applyAll(microtime(true) + 30);
+			$this->assertTrue($this->rowOf($c, $id, $a->id)['still']);
+			InboxProtect::unlock((int) $a->id, array('imap' => self::BOX_PASSWORD));
+			$this->assertSame(1, $c->applyAll(microtime(true) + 30, $this->admin));
+			$this->assertFalse($this->rowOf($c, $id, $a->id)['still']);
+			$this->assertStringNotContainsString('inbox-common-', (string) (new InboxRules($this->db))->scriptText($this->again($a), 'inbox'));
+		}
+		InboxProtect::lockAll();
+		$this->db->query("UPDATE ".$p."inbox_account SET protected = 0, imap_password = '".$this->db->escape($a->imap_password)."' WHERE rowid = ".((int) $a->id));
 	}
 
 	/**

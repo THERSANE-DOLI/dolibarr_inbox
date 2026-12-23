@@ -13,6 +13,17 @@ A manager of a mailbox needs no right to take it out: section « Out of office �
 out ». Only a manager of the mailbox can put it back. The owner of a personal mailbox is told in the bell when it is
 put in.
 
+## One for next year
+
+« Duplicate », at the top of a common out of office, opens a new one with its message and its mailboxes, without dates.
+Nothing is saved nor turned on before the new dates are given and checked.
+
+## Several languages
+
+« Add a language » writes the message in up to five languages (since 1.188.0). They are sent in the same mail, one under
+the other, each under its own name (Français, English...). A mail server cannot tell the language of a sender, so none is
+chosen for them. The subject is the same for all: write it short, or in two languages.
+
 ## How it answers
 
 The answer is written in the Sieve script of each mailbox, after its own out of office:
@@ -37,8 +48,16 @@ left when the page is closed, and tries the failures again every hour.
 | Script of another tool | The active script was not written by Inbox, was changed outside Inbox, or already answers by itself: left as it is. Decide in the rules of the mailbox |
 | Impossible | No Sieve on the server, or no automatic answer (`vacation`) |
 | Dates not supported | The server lacks `date` or `relational`: it would answer at once, so nothing is written |
-| Protected | The password of the mailbox is not on the server: set its own out of office |
+| Protected | The password of the mailbox is not on the server: see below |
 | Failed | The server did not answer or refused, its message is shown |
 | Still answers | Turned off or taken out, but the server could not be reached: it answers until it is written, or until the last day |
+
+## Protected mailboxes
+
+The scheduled job cannot open them. Since 1.188.0 the answer is written, and taken off, when a user of level « Manage »
+has the mailbox unlocked in Inbox: at once if the page is open (within 10 minutes), else the next time he opens it. Until
+then the mailbox is shown as « Protected », or as « Still answers » after it is turned off.
+
+Plan it early enough for one of the managers of each protected mailbox to open Inbox before the first day.
 
 Everything is written in the journal of each mailbox.

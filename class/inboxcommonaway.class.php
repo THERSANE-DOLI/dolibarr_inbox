@@ -22,6 +22,7 @@
  */
 
 require_once __DIR__.'/inboxaccount.class.php';
+require_once __DIR__.'/inboxaccess.class.php';
 require_once __DIR__.'/inboxactionlog.class.php';
 
 /**
@@ -58,6 +59,15 @@ class InboxCommonAway
 	const BANNER_DAYS = 7;
 	const MAX_ACCOUNTS = 1000;
 
+	/** Languages of a message (1.188.0), each named in its own language: the sender must find his */
+	const LANGUAGES = array('fr' => 'Français', 'en' => 'English', 'de' => 'Deutsch', 'it' => 'Italiano', 'es' => 'Español', 'nl' => 'Nederlands', 'pt' => 'Português',
+		'pl' => 'Polski', 'cs' => 'Čeština', 'da' => 'Dansk', 'sv' => 'Svenska', 'fi' => 'Suomi', 'hu' => 'Magyar', 'ro' => 'Română', 'tr' => 'Türkçe', 'el' => 'Ελληνικά',
+		'uk' => 'Українська', 'ja' => '日本語', 'zh' => '中文');
+	/** Other languages under the first one */
+	const MAX_TEXTS = 4;
+	/** Between two languages in the answer (the same in js/inbox-commonaway.js, for the check before turning on) */
+	const TEXT_SEPARATOR = "\n\n----------\n\n";
+
 	/** @var DoliDB */
 	protected $db;
 
@@ -79,6 +89,60 @@ class InboxCommonAway
 	public static function isManager(User $user)
 	{
 		return (bool) $user->hasRight('inbox', 'commonaway', 'write');
+	}
+
+	/**
+	 * The languages of a message in one text, one under the other: Sieve cannot tell the language of a sender. With one
+	 * language, the text as it is
+	 *
+	 * @param string                                $lang  Language of the first text
+	 * @param string                                $text  First text
+	 * @param list<array{lang:string,text:string}> $texts The others
+	 * @return string
+	 */
+	public static function fullText($lang, $text, array $texts)
+	{
+		$parts = array();
+		foreach (array_merge(array(array('lang' => $lang, 'text' => $text)), $texts) as $x) {
+			if (trim((string) $x['text']) !== '') {
+				$parts[] = array(self::LANGUAGES[$x['lang']] ?? '', trim((string) $x['text']));
+			}
+		}
+		if (count($parts) < 2) {
+			return $parts && $texts ? $parts[0][1] : (string) $text;
+		}
+
+		return implode(self::TEXT_SEPARATOR, array_map(function ($x) {
+			return ($x[0] !== '' ? $x[0]."\n\n" : '').$x[1];
+		}, $parts));
+	}
+
+	/**
+	 * @param object $r Row of a common out of office
+	 * @return array{lang:string,texts:list<array{lang:string,text:string}>} Empty before the activation of 1.188.0
+	 */
+	protected static function textsOf($r)
+	{
+		$texts = array();
+		foreach ((array) json_decode((string) ($r->translations ?? ''), true) as $x) {
+			if (is_array($x) && isset(self::LANGUAGES[(string) ($x['lang'] ?? '')])) {
+				$texts[] = array('lang' => (string) $x['lang'], 'text' => (string) ($x['text'] ?? ''));
+			}
+		}
+
+		return array('lang' => (string) ($r->lang ?? ''), 'texts' => $texts);
+	}
+
+	/**
+	 * @return string Language of the user, when a message may be written in it
+	 */
+	public static function defaultLang()
+	{
+		global $langs;
+
+		$lang = substr((string) $langs->getDefaultLang(), 0, 2);
+
+		return isset(self::LANGUAGES[$lang]) ? $lang : 'en';
 	}
 
 	/**
@@ -130,14 +194,15 @@ class InboxCommonAway
 	{
 		$p = $this->db->prefix();
 		// Kept one more day: the day of the mail server may end after the one of Dolibarr
-		$rows = $this->rows("SELECT a.rowid, a.date_from, a.date_to, a.subject, a.message, a.days FROM ".$p."inbox_common_away as a"
+		$rows = $this->rows("SELECT a.* FROM ".$p."inbox_common_away as a"
 			." INNER JOIN ".$p."inbox_common_away_account as l ON l.fk_common_away = a.rowid"
 			." WHERE l.fk_account = ".((int) $accountId)." AND l.status = ".self::LINK_IN." AND a.status = ".self::STATUS_ON
 			." AND a.date_to >= '".$this->db->escape(self::today(-1))."' ORDER BY a.date_from, a.rowid LIMIT 50");
 		$items = array();
 		foreach ($rows as $r) {
+			$t = self::textsOf($r);
 			$items[] = array('id' => (int) $r->rowid, 'from' => substr((string) $r->date_from, 0, 10), 'to' => substr((string) $r->date_to, 0, 10),
-				'subject' => (string) $r->subject, 'text' => (string) $r->message, 'days' => (int) $r->days);
+				'subject' => (string) $r->subject, 'text' => self::fullText($t['lang'], (string) $r->message, $t['texts']), 'days' => (int) $r->days);
 		}
 
 		return array('items' => $items, 'hash' => $items ? sha1((string) json_encode(array($items, $addresses))) : '', 'addresses' => $addresses);
@@ -202,16 +267,38 @@ class InboxCommonAway
 	}
 
 	/**
+	 * Password of a protected mailbox at hand: in the session of one of its managers who unlocked it (1.188.0), never
+	 * in a scheduled job
+	 *
+	 * @param InboxAccount $account Mailbox
+	 * @param User|null    $user    User of this session, null for a scheduled job
+	 * @return bool
+	 */
+	protected function canOpen(InboxAccount $account, $user)
+	{
+		if (!$account->isProtected()) {
+			return true;
+		}
+		if (!$user) {
+			return false;
+		}
+		require_once __DIR__.'/inboxprotect.class.php';
+
+		return InboxProtect::isUnlocked((int) $account->id) && (new InboxAccess($this->db))->check($user, (int) $account->id, InboxAccess::LEVEL_MANAGE);
+	}
+
+	/**
 	 * Write the script of one mailbox now
 	 *
 	 * @param InboxAccount $account Mailbox
+	 * @param User|null    $user    User of this session (protected mailboxes), null for a scheduled job
 	 * @return void The state is in the database
 	 */
-	public function apply(InboxAccount $account)
+	public function apply(InboxAccount $account, $user = null)
 	{
 		require_once __DIR__.'/inboxrules.class.php';
-		if ($account->isProtected()) {
-			// Its password is not on the server
+		if (!$this->canOpen($account, $user)) {
+			// Its password is not on the server: written when one of its managers unlocks it
 			$rules = new InboxRules($this->db);
 			$this->saveState((int) $account->id, $this->forScript((int) $account->id, $rules->addressesOf($account))['hash'], self::STATE_PROTECTED);
 			return;
@@ -223,17 +310,18 @@ class InboxCommonAway
 	 * Scheduled job: the mailboxes whose script is not what it must be (not written yet, address changed, period over),
 	 * and again after an hour those where it failed
 	 *
-	 * @param float $deadline Microtime not to go beyond
+	 * @param float     $deadline Microtime not to go beyond
+	 * @param User|null $user     Only the protected mailboxes this user has unlocked in this session, and manages (1.188.0)
 	 * @return int Mailboxes tried
 	 */
-	public function applyAll($deadline)
+	public function applyAll($deadline, $user = null)
 	{
 		global $conf;
 
 		require_once __DIR__.'/inboxrules.class.php';
 		$p = $this->db->prefix();
 		$rows = $this->rows("SELECT c.rowid, c.common_away_hash, c.common_away_state, c.common_away_date FROM ".$p."inbox_account as c WHERE c.entity = ".((int) $conf->entity)
-			." AND c.status = ".InboxAccount::STATUS_ACTIVE." AND (c.common_away_state IS NOT NULL OR EXISTS (SELECT l.rowid FROM ".$p."inbox_common_away_account as l"
+			." AND c.status = ".InboxAccount::STATUS_ACTIVE.($user ? " AND c.protected = 1" : '')." AND (c.common_away_state IS NOT NULL OR EXISTS (SELECT l.rowid FROM ".$p."inbox_common_away_account as l"
 			." INNER JOIN ".$p."inbox_common_away as a ON a.rowid = l.fk_common_away WHERE l.fk_account = c.rowid AND l.status = ".self::LINK_IN
 			." AND a.status = ".self::STATUS_ON." AND a.date_to >= '".$this->db->escape(self::today(-1))."')) ORDER BY c.common_away_date, c.rowid LIMIT ".self::MAX_ACCOUNTS);
 		$done = 0;
@@ -243,7 +331,7 @@ class InboxCommonAway
 				break;
 			}
 			$account = new InboxAccount($this->db);
-			if ($account->fetch((int) $r->rowid) <= 0) {
+			if ($account->fetch((int) $r->rowid) <= 0 || ($user && !$this->canOpen($account, $user))) {
 				continue;
 			}
 			$state = (string) $r->common_away_state;
@@ -251,10 +339,10 @@ class InboxCommonAway
 			if ($same && $state === self::STATE_OK) {
 				continue;
 			}
-			if ($same && $state !== '' && $state !== self::STATE_PENDING && (int) $this->db->jdate($r->common_away_date) > dol_now() - self::RETRY_SECONDS) {
+			if ($same && $state !== '' && $state !== self::STATE_PENDING && !($user && $state === self::STATE_PROTECTED) && (int) $this->db->jdate($r->common_away_date) > dol_now() - self::RETRY_SECONDS) {
 				continue;
 			}
-			$this->apply($account);
+			$this->apply($account, $user);
 			$done++;
 		}
 
@@ -279,7 +367,10 @@ class InboxCommonAway
 			$phase = $to < $today ? 'over' : ($from > $today ? 'planned' : 'running');
 		}
 
+		$t = self::textsOf($r);
+
 		return array('id' => (int) $r->rowid, 'label' => (string) $r->label, 'from' => $from, 'to' => $to, 'subject' => (string) $r->subject, 'text' => (string) $r->message,
+			'lang' => $t['lang'], 'texts' => $t['texts'], 'full' => self::fullText($t['lang'], (string) $r->message, $t['texts']),
 			'days' => (int) $r->days, 'status' => (int) $r->status, 'phase' => $phase);
 	}
 
@@ -296,7 +387,7 @@ class InboxCommonAway
 		$count = function ($where) use ($p) {
 			return "(SELECT COUNT(l.rowid) FROM ".$p."inbox_common_away_account as l INNER JOIN ".$p."inbox_account as c ON c.rowid = l.fk_account WHERE l.fk_common_away = a.rowid AND ".$where.")";
 		};
-		$rows = $this->rows("SELECT a.rowid, a.label, a.date_from, a.date_to, a.subject, a.message, a.days, a.status, ".$count("l.status = ".self::LINK_IN)." as nb,"
+		$rows = $this->rows("SELECT a.*, ".$count("l.status = ".self::LINK_IN)." as nb,"
 			." ".$count("l.status = ".self::LINK_IN." AND l.written = 1 AND c.common_away_state = '".self::STATE_OK."'")." as nbready, ".$count("l.written = 1")." as nbwritten,"
 			." ".$count("l.written = 1 AND l.status <> ".self::LINK_IN)." as nbout"
 			." FROM ".$p."inbox_common_away as a WHERE a.entity = ".((int) $conf->entity)." ORDER BY a.date_from DESC, a.rowid DESC LIMIT ".((int) $limit)." OFFSET ".((int) $offset));
@@ -330,7 +421,7 @@ class InboxCommonAway
 	{
 		global $conf;
 
-		$r = $this->db->getRow("SELECT rowid, label, date_from, date_to, subject, message, days, status FROM ".$this->db->prefix()."inbox_common_away WHERE rowid = ".((int) $id)." AND entity = ".((int) $conf->entity));
+		$r = $this->db->getRow("SELECT * FROM ".$this->db->prefix()."inbox_common_away WHERE rowid = ".((int) $id)." AND entity = ".((int) $conf->entity));
 
 		return is_object($r) ? self::shape($r) : null;
 	}
@@ -340,11 +431,14 @@ class InboxCommonAway
 	 * office, and their state in this one. Nothing else of the mailboxes: the user may not have access to them
 	 *
 	 * @param array<string,mixed>|null $away Common out of office (fetch), null for a new one
+	 * @param User|null                $user User who reads: « mine » tells the protected mailboxes he may unlock and write
 	 * @return list<array<string,mixed>>
 	 */
-	public function accounts($away = null)
+	public function accounts($away = null, $user = null)
 	{
 		global $conf;
+
+		$access = new InboxAccess($this->db);
 
 		$p = $this->db->prefix();
 		$rows = $this->rows("SELECT c.rowid, c.email, c.label, c.type, c.sieve_port, c.server_info, c.protected, c.away_from, c.away_to, c.common_away_state, c.common_away_error,"
@@ -357,7 +451,8 @@ class InboxCommonAway
 			$link = $r->linkstatus === null ? null : (int) $r->linkstatus;
 			$x = array('id' => (int) $r->rowid, 'email' => (string) $r->email, 'label' => (string) $r->label, 'type' => (string) $r->type,
 				'owner' => trim($r->firstname.' '.$r->lastname) !== '' ? trim($r->firstname.' '.$r->lastname) : (string) $r->login,
-				'blocked' => self::obstacle($r), 'in' => $link === self::LINK_IN, 'left' => $link === self::LINK_LEFT, 'state' => '', 'error' => '', 'still' => false,
+				'blocked' => self::obstacle($r), 'protected' => (int) $r->protected === 1,
+				'mine' => (int) $r->protected === 1 && $user && $access->check($user, (int) $r->rowid, InboxAccess::LEVEL_MANAGE), 'in' => $link === self::LINK_IN, 'left' => $link === self::LINK_LEFT, 'state' => '', 'error' => '', 'still' => false,
 				'own' => (string) $r->away_to !== '' ? array('from' => substr((string) $r->away_from, 0, 10), 'to' => substr((string) $r->away_to, 0, 10)) : null);
 			if ($away && $away['to'] >= self::today()) {
 				$wanted = $away['status'] === self::STATUS_ON && $link === self::LINK_IN;
@@ -378,16 +473,13 @@ class InboxCommonAway
 	}
 
 	/**
-	 * What is known to stop the common out of office on a mailbox, before any try
+	 * What is known to stop the common out of office on a mailbox, before any try. Not its protection: a manager writes it
 	 *
-	 * @param object $r Row (protected, sieve_port, server_info)
+	 * @param object $r Row (sieve_port, server_info)
 	 * @return string '' or a STATE_*
 	 */
 	protected static function obstacle($r)
 	{
-		if ((int) $r->protected === 1) {
-			return self::STATE_PROTECTED;
-		}
 		if ((int) $r->sieve_port <= 0) {
 			return self::STATE_NOSIEVE;
 		}
@@ -410,7 +502,7 @@ class InboxCommonAway
 	public function forAccount($accountId)
 	{
 		$p = $this->db->prefix();
-		$rows = $this->rows("SELECT a.rowid, a.label, a.date_from, a.date_to, a.subject, a.message, a.days, a.status, l.status as linkstatus, l.written, c.common_away_state"
+		$rows = $this->rows("SELECT a.*, l.status as linkstatus, l.written, c.common_away_state"
 			." FROM ".$p."inbox_common_away as a INNER JOIN ".$p."inbox_common_away_account as l ON l.fk_common_away = a.rowid INNER JOIN ".$p."inbox_account as c ON c.rowid = l.fk_account"
 			." WHERE l.fk_account = ".((int) $accountId)." AND a.date_to >= '".$this->db->escape(self::today())."'"
 			." AND (l.written = 1 OR (a.status = ".self::STATUS_ON." AND l.status IN (".self::LINK_IN.", ".self::LINK_LEFT."))) ORDER BY a.date_from, a.rowid LIMIT 50");
@@ -455,7 +547,7 @@ class InboxCommonAway
 	 *
 	 * @param User                $user User
 	 * @param int                 $id   0 = new
-	 * @param array<string,mixed> $data label, from, to, subject, text, days, accounts (ids)
+	 * @param array<string,mixed> $data label, from, to, subject, text, lang, texts (other languages), days, accounts (ids)
 	 * @param bool                $on   Turn it on
 	 * @return int Id, < 0 if KO ($this->error)
 	 */
@@ -482,6 +574,13 @@ class InboxCommonAway
 		$subject = $line($data['subject'] ?? '', 200);
 		$text = mb_substr(str_replace("\r\n", "\n", (string) ($data['text'] ?? '')), 0, 5000, 'UTF-8');
 		$days = max(1, min(30, (int) ($data['days'] ?? 1)));
+		$lang = isset(self::LANGUAGES[(string) ($data['lang'] ?? '')]) ? (string) $data['lang'] : self::defaultLang();
+		$texts = array();
+		foreach (array_slice(array_values((array) ($data['texts'] ?? array())), 0, self::MAX_TEXTS) as $x) {
+			if (is_array($x) && isset(self::LANGUAGES[(string) ($x['lang'] ?? '')])) {
+				$texts[] = array('lang' => (string) $x['lang'], 'text' => mb_substr(str_replace("\r\n", "\n", (string) ($x['text'] ?? '')), 0, 5000, 'UTF-8'));
+			}
+		}
 		// One turned on is never left half filled
 		$on = $on || ($away && $away['status'] === self::STATUS_ON);
 		if ($label === '') {
@@ -495,6 +594,16 @@ class InboxCommonAway
 		}
 		if ($on && trim($text) === '') {
 			return $this->fail('InboxAwayNoText');
+		}
+		$seen = array($lang => 1);
+		foreach ($texts as $x) {
+			if (isset($seen[$x['lang']])) {
+				return $this->fail('InboxCommonAwaySameLang', self::LANGUAGES[$x['lang']]);
+			}
+			$seen[$x['lang']] = 1;
+			if ($on && trim($x['text']) === '') {
+				return $this->fail('InboxCommonAwayNoTextLang', self::LANGUAGES[$x['lang']]);
+			}
 		}
 		// Only mailboxes of the entity it can be written on; one already in stays (its server may be fixed), one that left
 		// is never put back by the others
@@ -521,14 +630,15 @@ class InboxCommonAway
 		$q = function ($v) {
 			return $v === '' ? 'NULL' : "'".$this->db->escape($v)."'";
 		};
+		$translations = $texts ? (string) json_encode($texts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) : '';
 		$status = $on ? self::STATUS_ON : ($away ? $away['status'] : self::STATUS_DRAFT);
 		$this->db->begin();
 		if ($away) {
-			$ok = $this->db->query("UPDATE ".$p."inbox_common_away SET label = ".$q($label).", date_from = ".$q($from).", date_to = ".$q($to).", subject = ".$q($subject).", message = ".$q($text).","
+			$ok = $this->db->query("UPDATE ".$p."inbox_common_away SET label = ".$q($label).", date_from = ".$q($from).", date_to = ".$q($to).", subject = ".$q($subject).", message = ".$q($text).", lang = ".$q($lang).", translations = ".$q($translations).","
 				." days = ".$days.", status = ".$status.", fk_user_modif = ".((int) $user->id)." WHERE rowid = ".((int) $id));
 		} else {
-			$ok = $this->db->query("INSERT INTO ".$p."inbox_common_away (entity, label, date_from, date_to, subject, message, days, status, date_creation, fk_user_creat) VALUES ("
-				.((int) $conf->entity).", ".$q($label).", ".$q($from).", ".$q($to).", ".$q($subject).", ".$q($text).", ".$days.", ".$status.", '".$this->db->idate(dol_now())."', ".((int) $user->id).")");
+			$ok = $this->db->query("INSERT INTO ".$p."inbox_common_away (entity, label, date_from, date_to, subject, message, lang, translations, days, status, date_creation, fk_user_creat) VALUES ("
+				.((int) $conf->entity).", ".$q($label).", ".$q($from).", ".$q($to).", ".$q($subject).", ".$q($text).", ".$q($lang).", ".$q($translations).", ".$days.", ".$status.", '".$this->db->idate(dol_now())."', ".((int) $user->id).")");
 			$id = $ok ? (int) $this->db->last_insert_id($p.'inbox_common_away') : 0;
 		}
 		$old = array();

@@ -23,6 +23,8 @@ CREATE TABLE llx_inbox_common_away(
 	date_to date DEFAULT NULL,
 	subject varchar(255) DEFAULT NULL,
 	message text DEFAULT NULL,
+	lang varchar(8) DEFAULT NULL,
+	translations mediumtext DEFAULT NULL,
 	days integer DEFAULT 1 NOT NULL,
 	status smallint DEFAULT 0 NOT NULL,
 	date_creation datetime NOT NULL,

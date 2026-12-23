@@ -20,7 +20,7 @@
  * \ingroup inbox
  * \brief   Common out of office (1.187.0): the list and the form for the right « manage the common out of office »;
  *          « leave » and « back » for the managers of a mailbox. The browser asks « apply » mailbox by mailbox, so that
- *          a slow server never holds the others
+ *          a slow server never holds the others; « unlocked » from the page of a user who unlocked protected mailboxes
  */
 
 require __DIR__.'/inbox_ajax.inc.php';
@@ -61,14 +61,28 @@ function inboxCommonAwayFail(InboxCommonAway $common, $code)
  */
 function inboxCommonAwayFull(InboxCommonAway $common, $id)
 {
-	global $langs;
+	global $langs, $user;
 
 	$away = $id > 0 ? $common->fetch($id) : null;
 	if ($id > 0 && !$away) {
 		inboxAjaxError($langs->transnoentities('InboxCommonAwayNotFound'), 404);
 	}
 
-	return array('away' => $away, 'accounts' => $common->accounts($away), 'today' => InboxCommonAway::today());
+	return array('away' => $away, 'accounts' => $common->accounts($away, $user), 'today' => InboxCommonAway::today(),
+		'languages' => InboxCommonAway::LANGUAGES, 'lang' => InboxCommonAway::defaultLang(), 'max_texts' => InboxCommonAway::MAX_TEXTS);
+}
+
+/**
+ * The session let go before talking to a mail server: PHP runs the calls of a session one after the other, a slow
+ * server would hold every page of the user. What it holds (an unlocked mailbox) is still read after that
+ *
+ * @return void
+ */
+function inboxCommonAwayFreeSession()
+{
+	if (session_status() === PHP_SESSION_ACTIVE) {
+		session_write_close();
+	}
 }
 
 if ($action === 'leave' || $action === 'back') {
@@ -82,8 +96,15 @@ if ($action === 'leave' || $action === 'back') {
 	if ($result < 0) {
 		inboxCommonAwayFail($common, $result);
 	}
-	$common->apply($account);
+	$common->apply($account, $user);
 	inboxAjaxReply(array('common' => $common->forAccount($accountId)));
+}
+
+if ($action === 'unlocked') {
+	// The page of a user who unlocked protected mailboxes: those he manages are written now, their password is nowhere
+	// else (1.188.0). No right on the common out of office needed: it was decided by those who have it
+	inboxCommonAwayFreeSession();
+	inboxAjaxReply(array('written' => $common->applyAll(microtime(true) + 25, $user)));
 }
 
 if (!InboxCommonAway::isManager($user)) {
@@ -104,11 +125,14 @@ switch ($action) {
 
 	case 'save':
 	case 'turnon':
+		$texts = inboxAjaxParam('texts', 'none');
+		$texts = is_array($texts) ? $texts : json_decode((string) $texts, true);
 		$accounts = inboxAjaxParam('accounts', 'none');
 		$accounts = is_array($accounts) ? $accounts : json_decode((string) $accounts, true);
 		$result = $common->save($user, $id, array('label' => inboxAjaxParam('label'), 'from' => inboxAjaxParam('from'), 'to' => inboxAjaxParam('to'), 'days' => (int) inboxAjaxParam('days', 'int'),
 			// As typed: plain text of a mail, never shown as HTML
-			'subject' => (string) inboxAjaxParam('subject', 'none'), 'text' => (string) inboxAjaxParam('text', 'none'), 'accounts' => is_array($accounts) ? $accounts : array()), $action === 'turnon');
+			'subject' => (string) inboxAjaxParam('subject', 'none'), 'text' => (string) inboxAjaxParam('text', 'none'), 'lang' => (string) inboxAjaxParam('lang', 'aZ09'),
+			'texts' => is_array($texts) ? $texts : array(), 'accounts' => is_array($accounts) ? $accounts : array()), $action === 'turnon');
 		if ($result < 0) {
 			inboxCommonAwayFail($common, $result);
 		}
@@ -131,8 +155,9 @@ switch ($action) {
 		if (!is_object($link) || $account->fetch($accountId) <= 0 || (int) $account->entity !== (int) $conf->entity || (int) $account->status !== InboxAccount::STATUS_ACTIVE) {
 			inboxAjaxNotFound();
 		}
-		$common->apply($account);
-		foreach ($common->accounts($common->fetch($id)) as $a) {
+		inboxCommonAwayFreeSession();
+		$common->apply($account, $user);
+		foreach ($common->accounts($common->fetch($id), $user) as $a) {
 			if ($a['id'] === $accountId) {
 				inboxAjaxReply(array('account' => $a));
 			}

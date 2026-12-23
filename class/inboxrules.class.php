@@ -75,6 +75,9 @@ class InboxRules
 	/** @var string Code: not_found, no_manage, sieve_*, edited, invalid, server_refused, no_previous */
 	public $errorCode = '';
 
+	/** @var array<int,array<int,array<string,string>>> Folders read on the server, per mailbox protected with its content */
+	protected $liveFolders = array();
+
 	/**
 	 * @param DoliDB $db Database handler
 	 */
@@ -486,10 +489,32 @@ class InboxRules
 
 	/**
 	 * @param InboxAccount $account Mailbox
-	 * @return array<int,array{path:string,name:string,role:string}> Folders of the index
+	 * @return array<int,array{path:string,name:string,role:string}> Folders of the index; read on the server for an unlocked mailbox protected with its content
 	 */
 	public function foldersOf(InboxAccount $account)
 	{
+		if ($account->isLive()) {
+			// Nothing of it in the index (1.188.0): without its folders, « delete » of a rule would go to a wrong trash
+			if (!isset($this->liveFolders[(int) $account->id])) {
+				require_once __DIR__.'/inboxprotect.class.php';
+				$error = '';
+				$c = InboxProtect::isUnlocked((int) $account->id) ? InboxConnectorFactory::forAccount($this->db, $account, $error) : null;
+				$list = $c ? $c->listFolders() : null;
+				$out = array();
+				foreach (is_array($list) ? $list : array() as $f) {
+					if ($f['selectable']) {
+						$out[] = array('path' => (string) $f['path'], 'name' => (string) $f['name'], 'role' => (string) $f['role'],
+							'label' => (string) @mb_convert_encoding((string) $f['path'], 'UTF-8', 'UTF7-IMAP'));
+					}
+				}
+				if ($c) {
+					$c->disconnect();
+				}
+				$this->liveFolders[(int) $account->id] = $out;
+			}
+
+			return $this->liveFolders[(int) $account->id];
+		}
 		$rows = $this->db->getRows("SELECT path, name, role FROM ".$this->db->prefix()."inbox_folder WHERE fk_account = ".((int) $account->id)." AND status = 1 AND selectable = 1 ORDER BY path LIMIT 5000");
 
 		return array_map(function ($r) {
@@ -894,6 +919,10 @@ class InboxRules
 	 */
 	private function writeBlocks(InboxAccount $account, $tracked, &$common)
 	{
+		if ($account->isLive() && !$this->foldersOf($account)) {
+			$this->error = 'folders of the server not read';
+			return InboxBlockedSender::STATE_ERROR;
+		}
 		$blocked = $this->blockedFor($account);
 		$noJunk = $blocked['junk'] === '' && ($blocked['addresses'] || $blocked['domains']);
 		if ($noJunk && !$tracked) {

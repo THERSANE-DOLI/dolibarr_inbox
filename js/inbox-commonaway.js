@@ -34,6 +34,10 @@
 	const ROUTE = '#/settings/commonaway';
 	/** Mailboxes shown before the search field is offered */
 	const SEARCH_FROM = 8;
+	/** Between two languages in the answer: InboxCommonAway::TEXT_SEPARATOR */
+	const TEXT_SEPARATOR = '\n\n----------\n\n';
+	/** The unlocked protected mailboxes looked at again after this time (ms) */
+	const UNLOCKED_EVERY = 600000;
 
 	const day = (d, long) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(I.locale(), long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' }) : '?');
 	const boxName = a => a.label || a.email;
@@ -61,7 +65,7 @@
 			return;
 		}
 		if (parts && parts[0]) {
-			renderOne(main, parts[0] === 'new' ? 0 : +parts[0]);
+			renderOne(main, parts[0] === 'new' || parts[0] === 'copy' ? 0 : +parts[0], parts[0] === 'copy' ? +parts[1] : 0);
 			return;
 		}
 		main.onclick = null;
@@ -97,14 +101,23 @@
 	}
 
 	// ---------- One: form, mailboxes, states ----------
-	async function renderOne(main, id) {
+	/** @param {number} from Copied from this one: message and mailboxes taken, dates to give, nothing saved yet */
+	async function renderOne(main, id, from) {
 		main.onclick = null;
 		main.innerHTML = skeleton();
 		let r;
 		try {
 			r = await api('commonaway', 'get', { id });
+			if (from) {
+				const old = await api('commonaway', 'get', { id: from });
+				const inside = new Set(old.accounts.filter(a => a.in).map(a => a.id));
+				r.copy = Object.assign({}, old.away, { id: 0, from: '', to: '', status: 0, phase: 'draft' });
+				r.accounts.forEach(a => {
+					a.in = inside.has(a.id) && !a.blocked;
+				});
+			}
 		} catch (err) {
-			main.replaceChildren(errorBox(err, () => renderOne(main, id)));
+			main.replaceChildren(errorBox(err, () => renderOne(main, id, from)));
 			return;
 		}
 		paint(main, r);
@@ -124,21 +137,38 @@
 		// Its own out of office answers first on the common days
 		const own = a.own && a.own.to >= r.today;
 		return html`<li data-box="${(boxName(a) + ' ' + a.email + ' ' + a.owner).toLowerCase()}"><label class="ibx-check ibx-capick__box${off && ' is-disabled'}">
-			<input type="checkbox" name="box" value="${a.id}" data-type="${a.type}"${attr(a.in || (!r.away && a.type === 'shared' && !off), 'checked')}${attr(off, 'disabled')}>
+			<input type="checkbox" name="box" value="${a.id}" data-type="${a.type}"${attr(a.in || (!r.away && !r.copy && a.type === 'shared' && !off), 'checked')}${attr(off, 'disabled')}>
 			<span><b>${boxName(a)}</b>${a.label && a.label !== a.email && html` <span class="ibx-muted">${a.email}</span>`}
 				${a.type === 'personal' && a.owner && html`<span class="ibx-muted"> · ${a.owner}</span>`}
 				${why && html`<span class="ibx-capick__why">${icon('info')} ${why}</span>`}
+				${a.protected && !why && html`<span class="ibx-capick__why">${icon('info')} ${t('InboxCommonAwayProtectedNote')}</span>`}
 				${own && html`<span class="ibx-capick__why">${t('InboxCommonAwayOwn', day(a.own.from), day(a.own.to))}</span>`}</span></label></li>`;
 	}
 
+	/** A language of the message; the list of languages only from two of them */
+	function textBlock(r, lang, text, extra) {
+		const id = extra ? 'caText' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : 'caText';
+		return html`<div class="ibx-calang ibx-js-calang"><div class="ibx-calang__head">
+			<select class="ibx-field ibx-field--medium" data-combo name="textlang" aria-label="${t('InboxCommonAwayTextLang')}">${Object.keys(r.languages).map(k => html`<option value="${k}"${attr(k === lang, 'selected')}>${r.languages[k]}</option>`)}</select>
+			${extra && html`<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-calangdel">${icon('delete')} ${t('InboxCommonAwayTextDel')}</button>`}</div>
+			<textarea class="ibx-field" id="${id}" name="${extra ? 'textmore' : 'text'}" rows="7" maxlength="5000" aria-label="${t('InboxAwayText')}">${text}</textarea></div>`;
+	}
+	/** The answer as the sender gets it (InboxCommonAway::fullText) */
+	function fullText(r, v) {
+		const list = [{ lang: v.lang, text: v.text }].concat(v.texts).filter(y => y.text.trim());
+		return list.length < 2 ? v.text : list.map(y => r.languages[y.lang] + '\n\n' + y.text.trim()).join(TEXT_SEPARATOR);
+	}
+
 	function paint(main, r) {
-		const x = r.away || { id: 0, label: '', from: '', to: '', subject: t('InboxAwaySubjectDefault'), text: '', days: 1, status: 0, phase: 'draft' };
+		const x = r.away || r.copy || { id: 0, label: '', from: '', to: '', subject: t('InboxAwaySubjectDefault'), text: '', lang: r.lang, texts: [], days: 1, status: 0, phase: 'draft' };
 		const on = x.status === 1 && x.phase !== 'over';
 		const groups = [['shared', 'InboxCommonAwayShared'], ['personal', 'InboxCommonAwayPersonal']].map(([type, key]) => [type, key, r.accounts.filter(a => a.type === type)]).filter(g => g[2].length);
 		main.innerHTML = html`<div class="ibx-page"><div class="ibx-page__head"><a class="ibx-page__back" href="${ROUTE}">${icon('chevron-left')} ${t('InboxNavCommonAway')}</a></div>
-			<div class="ibx-page__head"><h1 class="ibx-page__title">${x.label || t('InboxCommonAwayNew')}</h1>${x.id > 0 && phaseBadge(x)}
+			<div class="ibx-page__head ibx-cahead"><h1 class="ibx-page__title">${x.label || t('InboxCommonAwayNew')}</h1>${x.id > 0 && phaseBadge(x)}
+				${x.id > 0 && html`<a class="ibx-btn" href="${ROUTE}/copy/${x.id}">${icon('copy')} ${t('InboxCommonAwayCopy')}</a>`}
 				${on && html`<button type="button" class="ibx-btn ibx-btn--danger ibx-js-caoff">${t('InboxCommonAwayTurnOff')}</button>`}</div>
 			<div class="ibx-js-castates">${statesHtml(r)}</div>
+			${r.copy && html`<div class="ibx-notice ibx-notice--info" role="status">${icon('info')}<div class="ibx-notice__text">${t('InboxCommonAwayCopied')}</div></div>`}
 			<form class="ibx-js-caform" novalidate>
 			<section class="ibx-section"><h2 class="ibx-section__title">${t('InboxAwayText')}</h2><div class="ibx-form">
 				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caLabel">${t('InboxCommonAwayLabel')}</label><div><input class="ibx-field" id="caLabel" name="label" maxlength="128" autocomplete="off" placeholder="${t('InboxCommonAwayLabelExample')}" value="${x.label}">
@@ -148,7 +178,8 @@
 					<div class="ibx-formrow__help">${t('InboxCommonAwayPeriodHelp')}</div></div></div>
 				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caSubject">${t('InboxAwaySubject')}</label><div><input class="ibx-field" id="caSubject" name="subject" maxlength="200" autocomplete="off" value="${x.subject}">
 					<div class="ibx-formrow__help">${t('InboxAwaySubjectHelp')}</div></div></div>
-				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caText">${t('InboxAwayText')}</label><div><textarea class="ibx-field" id="caText" name="text" rows="7" maxlength="5000">${x.text}</textarea>
+				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caText">${t('InboxAwayText')}</label><div><div class="ibx-js-calangs">${textBlock(r, x.lang || r.lang, x.text, false)}${x.texts.map(y => textBlock(r, y.lang, y.text, true))}</div>
+					<button type="button" class="ibx-btn ibx-btn--sm ibx-js-calangadd">${icon('plus')} ${t('InboxCommonAwayTextAdd')}</button>
 					<div class="ibx-formrow__help">${t('InboxCommonAwayTextHelp')}</div></div></div>
 				<div class="ibx-formrow"><label class="ibx-formrow__label" for="caDays">${t('InboxAwayDays')}</label><div><div class="ibx-inline">${t('InboxAwayDaysBefore')} <input class="ibx-field ibx-field--narrow" type="number" min="1" max="30" inputmode="numeric" id="caDays" name="days" value="${x.days}" style="width:4rem;margin:0 .375rem"> ${t('InboxAwayDaysAfter')}</div>
 					<div class="ibx-formrow__help">${t('InboxCommonAwayDaysHelp')}</div></div></div></div></section>
@@ -177,10 +208,11 @@
 		}
 		const ready = wanted.filter(a => a.state === 'ok').length;
 		const waiting = ko.length > 0 && ko.every(a => !a.still && a.state === 'pending');
-		const help = a => (a.still ? t('InboxCommonAwayStillHelp') : t('InboxCommonAwayStateHelp_' + a.state)) + (a.error && a.state !== 'pending' ? ' (' + a.error + ')' : '');
+		const help = a => (a.still ? t(a.protected ? 'InboxCommonAwayStillProtected' : 'InboxCommonAwayStillHelp') : t('InboxCommonAwayStateHelp_' + a.state)) + (a.error && a.state !== 'pending' ? ' (' + a.error + ')' : '');
 		return html`<div class="ibx-notice ibx-notice--${ko.length ? (waiting ? 'info' : 'warning') : 'success'}" role="status">${icon(ko.length ? (waiting ? 'info' : 'warning') : 'check')}<div class="ibx-notice__text">
 			${wanted.length > 0 && html`<b>${t('InboxCommonAwayReady', ready, wanted.length)}</b>`}
 			${ko.length > 0 && html`<ul class="ibx-notice__list">${ko.map(a => html`<li><b>${boxName(a)}</b> ${stateBadge(a)} <span class="ibx-muted">${help(a)}</span>
+				${a.protected && a.mine && I.protect.isLocked(a.id) && html` <button type="button" class="ibx-linkbtn" data-unlock="${a.id}">${t('InboxProtectUnlock')}</button>`}
 				${!a.still && a.state === 'foreign' && html` <a href="#/settings/accounts/${a.id}/rules">${t('InboxRulesPanelSee')}</a>`}</li>`)}</ul>
 				<button type="button" class="ibx-btn ibx-btn--sm ibx-js-caretry">${t('InboxRetry')}</button>`}</div></div>`;
 	}
@@ -198,6 +230,31 @@
 			});
 		};
 		count();
+		// Languages of the message
+		const blocks = () => $$('.ibx-js-calang', form);
+		const add = $('.ibx-js-calangadd', form);
+		const langs = () => {
+			const n = blocks().length;
+			$('.ibx-js-calangs', form).classList.toggle('is-several', n > 1);
+			add.hidden = n > r.max_texts;
+		};
+		langs();
+		add.addEventListener('click', () => {
+			const used = blocks().map(b => $('[name="textlang"]', b).value);
+			// The most useful first: English, else the first one not used yet
+			const next = used.includes('en') ? Object.keys(r.languages).find(k => !used.includes(k)) : 'en';
+			$('.ibx-js-calangs', form).insertAdjacentHTML('beforeend', textBlock(r, next, '', true).toString());
+			langs();
+			$('textarea', blocks().pop()).focus();
+		});
+		form.addEventListener('click', e => {
+			const del = e.target.closest('.ibx-js-calangdel');
+			if (del) {
+				del.closest('.ibx-js-calang').remove();
+				langs();
+				add.focus();
+			}
+		});
 		form.addEventListener('submit', e => e.preventDefault());
 		form.addEventListener('change', count);
 		form.addEventListener('click', e => {
@@ -222,7 +279,8 @@
 		}
 		const read = () => {
 			const f = form.elements;
-			return { id: x.id, label: f.label.value.trim(), from: f.from.value, to: f.to.value, subject: f.subject.value.trim(), text: f.text.value,
+			const list = blocks().map(b => ({ lang: $('[name="textlang"]', b).value, text: $('textarea', b).value }));
+			return { id: x.id, lang: list[0].lang, texts: list.slice(1), label: f.label.value.trim(), from: f.from.value, to: f.to.value, subject: f.subject.value.trim(), text: list[0].text,
 				days: Math.max(1, Math.min(30, +f.days.value || 1)), accounts: boxes().filter(b => b.checked).map(b => +b.value) };
 		};
 		const refuse = (key, name) => {
@@ -231,8 +289,21 @@
 				form.elements[name].focus();
 			}
 		};
+		/** A language written twice, or left empty: said here, with the field */
+		const langKo = (v, on) => {
+			const all = [v.lang].concat(v.texts.map(y => y.lang));
+			let i = all.findIndex((k, n) => all.indexOf(k) !== n);
+			const twice = i >= 0;
+			i = twice || !on ? i : all.findIndex((k, n) => n > 0 && !v.texts[n - 1].text.trim());
+			if (i < 0) {
+				return false;
+			}
+			toast(t(twice ? 'InboxCommonAwaySameLang' : 'InboxCommonAwayNoTextLang', r.languages[all[i]]), { error: true });
+			$('textarea', blocks()[i]).focus();
+			return true;
+		};
 		const send = async (action, v) => {
-			const res = await post('commonaway', action, v);
+			const res = await post('commonaway', action, v.texts ? Object.assign({}, v, { texts: JSON.stringify(v.texts) }) : v);
 			if (!x.id) {
 				history.replaceState(null, '', ROUTE + '/' + res.away.id);
 			}
@@ -245,6 +316,9 @@
 				const v = read();
 				if (!v.label) {
 					refuse('InboxCommonAwayNoLabel', 'label');
+					return;
+				}
+				if (langKo(v, false)) {
 					return;
 				}
 				save.disabled = true;
@@ -267,6 +341,8 @@
 				refuse('InboxCommonAwayPast', 'to');
 			} else if (!v.text.trim()) {
 				refuse('InboxAwayNoText', 'text');
+			} else if (langKo(v, true)) {
+				// told
 			} else if (!v.accounts.length) {
 				refuse('InboxCommonAwayNoAccount');
 			} else {
@@ -281,7 +357,7 @@
 				title: t('InboxCommonAwayCheckTitle', v.label),
 				body: html`<p><b>${t('InboxCommonAwayCheckDates', day(v.from, true), day(v.to, true))}</b></p>
 					<p>${t(n > 1 ? 'InboxCommonAwayCheckBoxes' : 'InboxCommonAwayCheckBox', n)}</p>
-					<div class="ibx-camail"><div><span class="ibx-muted">${t('InboxAwaySubject')}</span> ${v.subject || t('InboxAwaySubjectDefault')} : ${t('InboxCommonAwaySampleSubject')}</div><div class="ibx-camail__text">${v.text}</div></div>
+					<div class="ibx-camail"><div><span class="ibx-muted">${t('InboxAwaySubject')}</span> ${v.subject || t('InboxAwaySubjectDefault')} : ${t('InboxCommonAwaySampleSubject')}</div><div class="ibx-camail__text">${fullText(r, v)}</div></div>
 					${apart.length > 0 && html`<details><summary>${t('InboxCommonAwayApart', apart.length)}</summary><p class="ibx-muted">${apart.map(boxName).join(', ')}</p></details>`}`.toString(),
 				actions: [{ label: t(x.status === 1 && x.phase !== 'over' ? 'InboxSave' : 'InboxCommonAwayTurnOn'), primary: true, run: async () => {
 					try {
@@ -333,6 +409,12 @@
 		if (retry) {
 			retry.addEventListener('click', () => applyAll(main, r, toWrite(r)));
 		}
+		// A protected mailbox he manages: unlocked here, then written
+		$$('.ibx-js-castates [data-unlock]', main).forEach(b => b.addEventListener('click', async () => {
+			if (await I.protect.openLock(+b.dataset.unlock)) {
+				applyAll(main, r, toWrite(r).filter(a => a.id === +b.dataset.unlock));
+			}
+		}));
 	}
 
 	/** The mailboxes written one after the other: a slow or broken server does not stop the others */
@@ -341,6 +423,8 @@
 		if (!zone || !list.length) {
 			return;
 		}
+		// The buttons are at the bottom of the form, the states at the top
+		zone.scrollIntoView({ block: 'center' });
 		let done = 0;
 		for (const a of list) {
 			if (!zone.isConnected) {
@@ -375,7 +459,7 @@
 		return list.map(x => html`<div class="ibx-notice ibx-notice--${x.in ? 'info' : 'warning'}">${icon('agenda')}<div class="ibx-notice__text">
 			<b>${x.label}</b> ${t('InboxCommonAwayDates', day(x.from), day(x.to))} ${x.in && !x.still ? stateBadge(x) : ''}
 			${x.still ? html`<div>${t('InboxCommonAwayStillHelp')}</div>` : html`<div class="ibx-muted">${t(x.in ? 'InboxCommonAwayBoxIn' : 'InboxCommonAwayBoxOut')}</div>`}
-			<details><summary>${t('InboxAwayText')}</summary><div class="ibx-camail__text">${x.text}</div></details>
+			<details><summary>${t('InboxAwayText')}</summary><div class="ibx-camail__text">${x.full}</div></details>
 			${x.status === 1 && html`<button type="button" class="ibx-btn ibx-btn--sm" data-common="${x.id}" data-do="${x.in ? 'leave' : 'back'}">${t(x.in ? 'InboxCommonAwayLeave' : 'InboxCommonAwayBack')}</button>`}</div></div>`).join('');
 	}
 	function bindBoxPart(box, account, again) {
@@ -412,6 +496,37 @@
 				${I.rights().common_away && html`<span class="ibx-awaynote__acts"><a class="ibx-linkbtn" href="${ROUTE}/${x.id}">${t('InboxEdit')}</a></span>`}</div>`;
 		}).join('');
 	}
+
+	// ---------- Protected mailboxes ----------
+	/**
+	 * Their password is in this session only: what the scheduled job cannot write is written now, in silence, for those
+	 * the user manages. When one is unlocked, then from time to time (a common out of office turned on by a colleague)
+	 */
+	let known = new Set();
+	let timer = 0;
+	async function writeUnlocked() {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			if (I.isLeader() && known.size) {
+				writeUnlocked();
+			}
+		}, UNLOCKED_EVERY);
+		try {
+			if ((await post('commonaway', 'unlocked', {})).written) {
+				changed();
+			}
+		} catch (err) {
+			// Next time; its state says it in the common out of office
+		}
+	}
+	Dolibarr.on('inbox:protect:state', () => {
+		const now = new Set(I.protect.boxes().filter(b => b.unlocked).map(b => b.id));
+		const more = [...now].some(id => !known.has(id));
+		known = now;
+		if (more) {
+			writeUnlocked();
+		}
+	});
 
 	I.commonAway = { render, boxPart, bindBoxPart, banner };
 })();

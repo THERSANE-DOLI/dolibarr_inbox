@@ -1,5 +1,11 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: common out of office: protected mailboxes, several languages, duplicate :   1.188.0
+  - a protected mailbox gets the answer, or loses it, when one of its managers has it unlocked in Inbox; until then the
+    screen says it. The rules written on one protected with its content keep its real trash folder.
+  - the message in up to five languages, one under the other in the same mail. To activate again: columns.
+  - « Duplicate » takes the message and the mailboxes of the closing of last year, the dates to give.
+
 - NEW: common out of office, one automatic answer for several mailboxes :   1.187.0
   - Settings > Common out of office (new right, no access to the mails): message, dates, mailboxes, a check before
     turning on, the state of each mailbox, everything turned off at once. To activate again: tables, columns, right.
