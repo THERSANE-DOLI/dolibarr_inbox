@@ -1,4 +1,5 @@
 # Never deployed: development tools, tests, deployment workflow (git archive, branch edge, zips of the GitHub releases)
+/build export-ignore
 /dev export-ignore
 /test export-ignore
 /.github export-ignore
